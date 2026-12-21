@@ -115,7 +115,12 @@ class AppConfig:
     recal_buttons: str = "either"  # capture | c | either | both
     recal_passthrough: bool = False
     hid_enable: bool = True
+    usb_grip: bool = True
+    # After a hand leaves the USB grip, scan and connect wirelessly right away.
+    usb_unplug_search: bool = True
     hidhide: bool = False
+    # Cloak the raw Joy-Con 2 HID nodes from other apps (Steam) while running.
+    hide_joycons: bool = True
     # Extra physical pads, "vid:pid" hex. ViGEm and Microsoft ids are still refused.
     hid_allow: tuple[tuple[int, int], ...] = ()
     # Per HID ident. Off until the user asks to hide that physical pad.
@@ -140,6 +145,11 @@ class AppConfig:
     mode_hold_s: float = 1.5
     mode_hold_buttons: str = "sl+sr"
     direct_virtual: bool = False
+    # Virtual Xbox pad while Lichii Direct is on: auto (only while Steam runs), on, off.
+    virtual_with_direct: str = "auto"
+    # Focus-aware hand-off (Lichii Direct on): Lichii in front gets Lichii Direct, any other
+    # window gets the Xbox pad; Home taps Guide for the Steam overlay over Lichii.
+    focus_handoff: bool = True
     direct_local_shortcuts: bool = False
     # Named grip profiles, e.g. "kart". Right now "kart" drives the toggle.
     profiles: dict[str, dict] = field(default_factory=dict)
@@ -147,6 +157,8 @@ class AppConfig:
     # bumble = dedicated dongle, winrt = Windows Bluetooth, hid = pads only.
     backend: str = "auto"
     lichii_direct: bool = False
+    # Play the rumble Lichii sends over Lichii Direct (J2LR) on the Joy-Cons.
+    direct_rumble: bool = True
     setup_complete: bool = False
     mouse_sensitivity: float = 1.0
     mouse_acceleration: float = 1.0
@@ -274,8 +286,11 @@ def load_config(path: Path | None = None) -> AppConfig:
         cfg.recal_buttons = "either"
     cfg.recal_passthrough = bool(recal.get("passthrough", cfg.recal_passthrough))
     hid = data.get("hid", {})
+    cfg.usb_grip = bool(hid.get("usb_grip", cfg.usb_grip))
+    cfg.usb_unplug_search = bool(hid.get("usb_unplug_search", cfg.usb_unplug_search))
     cfg.hid_enable = bool(hid.get("enable", cfg.hid_enable))
     cfg.hidhide = bool(hid.get("hidhide", cfg.hidhide))
+    cfg.hide_joycons = bool(hid.get("hide_joycons", cfg.hide_joycons))
     allow_pairs: list[tuple[int, int]] = []
     for item in hid.get("allow", ()) or ():
         text = str(item).strip().lower().replace("usb:", "")
@@ -305,7 +320,10 @@ def load_config(path: Path | None = None) -> AppConfig:
     cfg.layout_hotkey = str(players.get("hotkey", cfg.layout_hotkey)).strip()
     cfg.mode_hold_s = float(players.get("mode_hold_s", cfg.mode_hold_s))
     cfg.direct_virtual = bool(players.get("direct_virtual", False))
+    mode = str(players.get("virtual_with_direct", "on" if cfg.direct_virtual else "auto")).lower()
+    cfg.virtual_with_direct = mode if mode in {"auto", "on", "off"} else "auto"
     cfg.direct_local_shortcuts = bool(players.get("direct_local_shortcuts", cfg.direct_local_shortcuts))
+    cfg.focus_handoff = bool(players.get("focus_handoff", cfg.focus_handoff))
     cfg.mode_hold_buttons = str(players.get("mode_hold_buttons", cfg.mode_hold_buttons)).lower()
     cfg.active_profile = str(players.get("profile", cfg.active_profile)).strip().lower()
     profiles = data.get("profiles", {})
@@ -326,6 +344,7 @@ def load_config(path: Path | None = None) -> AppConfig:
     backend = str(radio.get("backend", cfg.backend)).lower()
     cfg.backend = backend if backend in {"auto", "bumble", "winrt", "hid"} else "auto"
     cfg.lichii_direct = bool(radio.get("lichii_direct", cfg.lichii_direct))
+    cfg.direct_rumble = bool(radio.get("direct_rumble", cfg.direct_rumble))
     setup = data.get("setup", {})
     cfg.setup_complete = bool(setup.get("complete", cfg.setup_complete))
     mouse = data.get("mouse", {})
@@ -508,7 +527,11 @@ passthrough = {_toml_bool(cfg.recal_passthrough)}
 
 [hid]
 enable = {_toml_bool(cfg.hid_enable)}
+usb_grip = {_toml_bool(cfg.usb_grip)}
+usb_unplug_search = {_toml_bool(cfg.usb_unplug_search)}
 hidhide = {_toml_bool(cfg.hidhide)}
+# Hide the raw Joy-Cons from Steam and other apps while JoyCon2Link runs.
+hide_joycons = {_toml_bool(cfg.hide_joycons)}
 # Extra physical pads only, as "vid:pid". 045e and ViGEm paths are never opened.
 allow = [{hid_allow}]
 
@@ -536,6 +559,11 @@ hotkey = "{cfg.layout_hotkey}"
 mode_hold_s = {cfg.mode_hold_s}
 mode_hold_buttons = "{cfg.mode_hold_buttons}"
 direct_virtual = {_toml_bool(cfg.direct_virtual)}
+# Virtual Xbox pad while Lichii Direct is on: auto (only while Steam runs), on, off.
+virtual_with_direct = "{cfg.virtual_with_direct}"
+# Lichii Direct on: Lichii in front gets Lichii Direct (Xbox pad Guide only, Home opens the Steam
+# overlay), any other window gets the Xbox pad. Capture+Home = Switch HOME in Lichii.
+focus_handoff = {_toml_bool(cfg.focus_handoff)}
 direct_local_shortcuts = {_toml_bool(cfg.direct_local_shortcuts)}
 profile = "{cfg.active_profile}"
 
@@ -543,6 +571,8 @@ profile = "{cfg.active_profile}"
 # bumble = dedicated dongle at 7.5 ms. winrt = Windows Bluetooth, higher latency. hid = pads only.
 backend = "{cfg.backend}"
 lichii_direct = {_toml_bool(cfg.lichii_direct)}
+# Rumble from Lichii Direct games. Lichii's per-player vibration strength still applies.
+direct_rumble = {_toml_bool(cfg.direct_rumble)}
 
 [setup]
 complete = {_toml_bool(cfg.setup_complete)}

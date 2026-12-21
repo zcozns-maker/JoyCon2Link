@@ -197,7 +197,7 @@ def test_hub_steers_a_sideways_pad_on_the_chosen_axis():
             data[0x36 + 2 * index : 0x38 + 2 * index] = int(value).to_bytes(2, "little", signed=True)
         return bytes(data)
 
-    address = "c8:91:43:9f:f2:32/p"
+    address = "02:00:00:00:00:ab/p"
     # The stick's raw Y rate lands on pitch by default. Choosing "pitch" as the
     # steering axis moves it onto roll, which is where emulators steer from.
     for axis, checker in (("roll", lambda s: s.pitch), ("pitch", lambda s: s.roll)):

@@ -143,7 +143,7 @@ class ReportingPage(Page):
             self.status.setText("Add details and " + ("a short summary." if kind == KINDS[0] else "your adapter model."))
             return None
         mode = "Lichii Direct" if self.hub.direct is not None else "Manual"
-        body = f"JoyCon2Link {__version__} | {mode} | Connection setting: {self.hub.cfg.backend}\n"
+        body = f"JC2L Stable {__version__} | {mode} | Connection setting: {self.hub.cfg.backend}\n"
         if adapter:
             body += f"Adapter: {adapter}\n"
         return f"[{kind}] {summary or adapter}", body + "\n" + details

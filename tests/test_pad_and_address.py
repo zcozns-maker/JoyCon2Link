@@ -7,7 +7,7 @@ from joycon2link.protocol.ids import Model
 
 
 def test_remembered_reconnect_prefers_the_recorded_address_type():
-    mac = "c8:91:43:9f:41:4f"
+    mac = "02:00:00:00:00:cd"
     for entries in ({mac: "right", f"{mac}/p": "right"}, {f"{mac}/p": "right", mac: "right"}):
         assert remembered_peers(entries) == ([(mac, "public", "right")], [])
 
@@ -19,32 +19,32 @@ def _attach(hub, address, model):
 
 
 def test_suffix_parses_and_a_bad_entry_is_skipped():
-    mac, kind = split_address("C8:91:43:9F:41:4F/P")
-    assert mac == "c8:91:43:9f:41:4f"
+    mac, kind = split_address("02:00:00:00:00:CD/P")
+    assert mac == "02:00:00:00:00:cd"
     assert kind == "public"
-    assert split_address("c8:91:43:9f:41:4f/r")[1] == "random"
-    assert split_address("c8:91:43:9f:41:4f") == ("c8:91:43:9f:41:4f", None)
-    assert canonical_key("C8:91:43:9F:41:4F/P") == "c8:91:43:9f:41:4f/p"
+    assert split_address("02:00:00:00:00:cd/r")[1] == "random"
+    assert split_address("02:00:00:00:00:cd") == ("02:00:00:00:00:cd", None)
+    assert canonical_key("02:00:00:00:00:CD/P") == "02:00:00:00:00:cd/p"
     good, skipped = remembered_peers(
         {
-            "c8:91:43:9f:41:4f/p": "right",
+            "02:00:00:00:00:cd/p": "right",
             "aa:bb:cc:dd:ee:02": "left",
             "not-an-address/p": "right",
             "11:22:33:44:55:66/p": "nope",
         }
     )
-    assert ("c8:91:43:9f:41:4f", "public", "right") in good
+    assert ("02:00:00:00:00:cd", "public", "right") in good
     assert ("aa:bb:cc:dd:ee:02", "random", "left") in good
     assert len(skipped) == 2
     cfg = AppConfig()
-    cfg.modes["c8:91:43:9f:41:4f/p"] = "sideways"
-    assert mode_for(cfg, "C8:91:43:9F:41:4F/P") == "sideways"
-    assert mode_for(cfg, "c8:91:43:9f:41:4f") == "sideways"
+    cfg.modes["02:00:00:00:00:cd/p"] = "sideways"
+    assert mode_for(cfg, "02:00:00:00:00:CD/P") == "sideways"
+    assert mode_for(cfg, "02:00:00:00:00:cd") == "sideways"
 
 
 def test_dual_pair_is_one_combined_pad_and_sideways_replaces():
     hub = Hub(AppConfig())
-    right = "c8:91:43:9f:41:4f/p"
+    right = "02:00:00:00:00:cd/p"
     left = "c8:91:43:9f:41:50/p"
     _attach(hub, right, Model.RIGHT)
     _attach(hub, left, Model.LEFT)

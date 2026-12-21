@@ -143,20 +143,7 @@ QDialog { background: #14171d; }
 
 
 def _app_icon() -> QIcon:
-    pix = QPixmap(64, 64)
-    pix.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pix)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(QColor("#6cb6ff"))
-    painter.drawRoundedRect(8, 10, 20, 44, 8, 8)
-    painter.setBrush(QColor("#ff7b72"))
-    painter.drawRoundedRect(36, 10, 20, 44, 8, 8)
-    painter.setBrush(QColor("#101114"))
-    painter.drawEllipse(14, 22, 8, 8)
-    painter.drawEllipse(42, 34, 8, 8)
-    painter.end()
-    return QIcon(pix)
+    return QIcon(str(Path(__file__).with_name("joycon2link.svg")))
 
 
 class StickPad(QWidget):
@@ -373,7 +360,7 @@ class ControllerCard(QFrame):
         label = str(info.get("label") or "Controller")
         self.title.setText(label)
         connected = bool(info.get("connected"))
-        state = "connected" if connected else str(info.get("detail") or "down")
+        state = (info.get("grip_connection") or "connected") if connected else str(info.get("detail") or "down")
         self.state.setText(state)
         color = "#7ee0c6" if connected else "#8b93a7"
         if connected and float(info.get("hz") or 0) < 40:
@@ -553,7 +540,7 @@ class _Half(QWidget):
         self.mouse_box.setVisible(bool(self._address))
         self.title.setText(str(info.get("label") or "Joy-Con"))
         connected = bool(info.get("connected"))
-        self.state.setText("connected" if connected else str(info.get("detail") or "down"))
+        self.state.setText((info.get("grip_connection") or "connected") if connected else str(info.get("detail") or "down"))
         interval = info.get("interval_ms")
         iv = f"{interval:.2f} ms" if isinstance(interval, (int, float)) else "—"
         from joycon2link.ui.summary import battery_text
@@ -704,9 +691,51 @@ class SettingsPage(QWidget):
                                  (hub.cfg.backend == "auto" and getattr(hub, "dedicated", False)))
         cfg = hub.cfg
         form = self.forms["General"]
-        self.virtual = QCheckBox("Also send a virtual controller to Steam and other apps (restart required)")
-        self.virtual.setChecked(cfg.direct_virtual)
-        form.addRow("Lichii Direct", self.virtual)
+        self.virtual_mode = QComboBox()
+        for label, value in (("Only while Steam is running (avoids double input in Lichii)", "auto"),
+                             ("Always", "on"), ("Never", "off")):
+            self.virtual_mode.addItem(label, value)
+        self.virtual_mode.setCurrentIndex(max(0, self.virtual_mode.findData(cfg.virtual_with_direct)))
+        self.virtual_mode.setToolTip(
+            "With Lichii Direct on, Lichii already gets the Joy-Cons. The virtual Xbox pad is for Steam "
+            "and other apps; in Lichii bind player 1 to Lichii Direct. Applies right away."
+        )
+        form.addRow("Xbox pad with Lichii Direct", self.virtual_mode)
+        self.focus_handoff = QCheckBox("Hand off by focused window (Lichii vs. Steam and other apps)")
+        self.focus_handoff.setChecked(cfg.focus_handoff)
+        self.focus_handoff.setToolTip(
+            "With Lichii Direct on: while Lichii is in front it gets the Joy-Cons through Lichii Direct and "
+            "the Xbox pad only sends Guide (tap Home for the Steam overlay; tap Home again to go back, hold "
+            "Home to go back without Guide; Capture+Home is HOME in Lichii). Any other window gets the full "
+            "Xbox pad and Lichii Direct goes idle. Applies right away."
+        )
+        form.addRow("", self.focus_handoff)
+        self.direct_rumble = QCheckBox("Rumble from Lichii Direct games")
+        self.direct_rumble.setChecked(getattr(cfg, "direct_rumble", True))
+        self.direct_rumble.setToolTip(
+            "Lichii sends game rumble back over Lichii Direct and JoyCon2Link plays it on the matching "
+            "Joy-Con 2. Lichii's per-player vibration strength still applies. Needs the Lichii Direct "
+            "build with rumble; older Lichii builds just send none."
+        )
+        form.addRow("", self.direct_rumble)
+        self.hide_joycons = QCheckBox("Hide Joy-Cons from other apps (Steam-friendly)")
+        self.hide_joycons.setChecked(cfg.hide_joycons)
+        self.hide_joycons.setToolTip(
+            "Uses HidHide so Steam and other apps only see JoyCon2Link's virtual Xbox pad. "
+            "Steam Input can stay on. Undone when JoyCon2Link exits."
+        )
+        self.hide_status = QLabel(self._hide_text())
+        self.hide_status.setWordWrap(True)
+        self.hide_setup = QPushButton("Set up hiding (asks for admin once)")
+        self.hide_setup.clicked.connect(self._setup_hiding)
+        self.hide_setup.setVisible("setup needed" in self.hide_status.text())
+        form.addRow("Steam", _row(self.hide_joycons, self.hide_setup))
+        form.addRow("", self.hide_status)
+        from PySide6.QtCore import QTimer as _QTimer
+
+        self._hide_timer = _QTimer(self)
+        self._hide_timer.timeout.connect(self._refresh_hide)
+        self._hide_timer.start(1000)
         short = self.forms["Shortcuts"]
         manual = self.forms["Manual"]
         mouse = self.forms["Mouse"]
@@ -802,6 +831,15 @@ class SettingsPage(QWidget):
         self.passthrough.setChecked(cfg.recal_passthrough)
         short.addRow("", self.passthrough)
 
+        self.usb_grip = QCheckBox("Prefer USB when the Joy-Con 2 grip is plugged in")
+        self.usb_grip.setChecked(cfg.usb_grip)
+        self.usb_grip.setToolTip("Uses each wired hand as soon as it sends input. Unplug to allow Bluetooth again.")
+        self.usb_search = QCheckBox("Search wirelessly when USB grip is unplugged")
+        self.usb_search.setChecked(cfg.usb_unplug_search)
+        self.usb_search.setToolTip(
+            "When a hand leaves the USB grip, scan and connect over Bluetooth right away. "
+            "Bonded hands wake on their own a few seconds after USB power is lost."
+        )
         self.close_tray = QCheckBox("Close button hides to the tray")
         self.close_tray.setChecked(cfg.close_to_tray)
         self.min_tray = QCheckBox("Minimize hides to the tray")
@@ -915,6 +953,10 @@ class SettingsPage(QWidget):
         self.hotkey.setPlaceholderText("off — example ctrl+alt+j")
         short.addRow("Layout hotkey", self.hotkey)
         flags = QVBoxLayout()
+        usb_box = QVBoxLayout()
+        usb_box.addWidget(self.usb_grip)
+        usb_box.addWidget(self.usb_search)
+        form.addRow("USB grip", _wrap(usb_box))
         for box in (self.close_tray, self.min_tray, self.start_min, self.start_win, self.show_console):
             flags.addWidget(box)
         form.addRow("Tray", _wrap(flags))
@@ -934,6 +976,33 @@ class SettingsPage(QWidget):
         manual.addRow(hint)
         root.addWidget(self.pages, 1)
         root.addWidget(buttons)
+
+    def _hide_text(self) -> str:
+        cloak = getattr(self.hub, "cloak", None)
+        text = "Joy-Con hiding: " + (cloak.status if cloak is not None else "starts with the controller session")
+        if cloak is not None and getattr(cloak, "update_needed", False):
+            text += ". USB commands: setup needed (helper update) - click Set up hiding once more, asks for admin once"
+        bulk = getattr(self.hub, "usb_cmd_status", None) or {}
+        if bulk:
+            text += ". USB grip commands: " + ", ".join(f"{side} {state or '...'}" for side, state in sorted(bulk.items()))
+        return text
+
+    def _refresh_hide(self) -> None:
+        text = self._hide_text()
+        if self.hide_status.text() != text:
+            self.hide_status.setText(text)
+        self.hide_setup.setVisible("setup needed" in text)
+
+    def _setup_hiding(self) -> None:
+        cloak = getattr(self.hub, "cloak", None)
+        if cloak is None:
+            return
+        self.hide_setup.setEnabled(False)
+        message = cloak.install()
+        self.hide_setup.setEnabled(True)
+        self.hide_status.setText("Joy-Con hiding: " + message)
+        if message.startswith("Hiding is set up"):
+            cloak.set_enabled(self.hide_joycons.isChecked())
 
     def _save_profile(self) -> None:
         self.hub.save_profile("kart")
@@ -998,6 +1067,8 @@ class SettingsPage(QWidget):
         cfg.recal_hold_s = self.hold.value() / 10.0
         cfg.recal_buttons = str(self.which.currentData())
         cfg.recal_passthrough = self.passthrough.isChecked()
+        cfg.usb_grip = self.usb_grip.isChecked()
+        cfg.usb_unplug_search = self.usb_search.isChecked()
         cfg.close_to_tray = self.close_tray.isChecked()
         cfg.minimize_to_tray = self.min_tray.isChecked()
         cfg.start_minimized = self.start_min.isChecked()
@@ -1017,7 +1088,16 @@ class SettingsPage(QWidget):
             setattr(cfg, action + "_shortcut", local.isChecked())
             cfg.direct_actions[action] = direct.isChecked()
         cfg.direct_local_shortcuts = all(cfg.direct_actions.values())
-        cfg.direct_virtual = self.virtual.isChecked()
+        cfg.virtual_with_direct = str(self.virtual_mode.currentData())
+        cfg.direct_virtual = cfg.virtual_with_direct == "on"
+        cfg.focus_handoff = self.focus_handoff.isChecked()
+        cfg.direct_rumble = self.direct_rumble.isChecked()
+        hide = self.hide_joycons.isChecked()
+        if hide != cfg.hide_joycons:
+            cloak = getattr(self.hub, "cloak", None)
+            if cloak is not None:
+                cloak.set_enabled(hide)
+            cfg.hide_joycons = hide
         self.hub.release_mouse_buttons()
         cfg.mouse_policy = self.mouse_policy.currentData()
         cfg.mouse_target = self.mouse_target.currentData()
@@ -1063,7 +1143,7 @@ class MainWindow(QMainWindow):
         self.stop_event = stop_event
         self._quitting = False
         self._cards: dict[str, ControllerCard] = {}
-        self.setWindowTitle(f"JoyCon2Link {__version__}")
+        self.setWindowTitle(f"JC2L Stable {__version__}")
         self.setWindowIcon(_app_icon())
         self.resize(1100, 720)
         self.setMinimumSize(900, 600)
@@ -1086,7 +1166,7 @@ class MainWindow(QMainWindow):
 
         header = QHBoxLayout()
         titles = QVBoxLayout()
-        title = QLabel(f"JoyCon2Link {__version__}")
+        title = QLabel(f"JC2L Stable {__version__}")
         title.setObjectName("title")
         subtitle = QLabel(
             "Independent project, not affiliated with Nintendo. "
@@ -1196,7 +1276,7 @@ class MainWindow(QMainWindow):
 
     def _build_tray(self) -> None:
         self.tray = QSystemTrayIcon(self.windowIcon(), self)
-        self.tray.setToolTip("JoyCon2Link")
+        self.tray.setToolTip(self.windowTitle())
         menu = QMenu(self)
         self.tray.setContextMenu(menu)
         menu.aboutToShow.connect(self._fill_tray_menu)
@@ -1525,6 +1605,10 @@ class MainWindow(QMainWindow):
                 from ctypes import wintypes
 
                 msg = wintypes.MSG.from_address(int(message))
+                if msg.message == 0x0219:  # WM_DEVICECHANGE
+                    rescan = getattr(self.hub, "usb_rescan", None)
+                    if rescan is not None:
+                        rescan.set()
                 if msg.message == 0x0312 and int(msg.wParam) == 1:
                     self.hub.cycle_player_layout()
                     return True, 0
@@ -1584,6 +1668,16 @@ class MainWindow(QMainWindow):
         self.stop_event.set()
         self.tray.hide()
         QApplication.quit()
+
+    def restart_now(self) -> None:
+        """Start a replacement JoyCon2Link that waits for this one, then quit."""
+
+        from joycon2link.ui.restart import launch_replacement
+
+        if not launch_replacement():
+            self.hub.set_banner("Could not restart automatically. Quit from the tray and start JoyCon2Link again.")
+            return
+        self.shutdown()
 
 
 class EmulatorHelp(QDialog):
@@ -1700,11 +1794,36 @@ def run_gui(hub: Hub, stop_event, *, start_worker=None, start_minimized: bool = 
     needs_setup = not skip_setup and not hub.cfg.setup_complete
     if needs_setup:
         hub.set_banner("Open Connection setup to choose a Bluetooth connection or enable Lichii Direct.")
-    if start_worker is not None:
-        start_worker()
-        window.apply_layout_hotkey()
-    if (start_minimized or hub.cfg.start_minimized) and not needs_setup:
-        window.hide()
-    else:
-        window.show()
-    app.exec()
+    # Cyclic destruction of Qt wrappers must not run on a HID worker.
+    import gc
+    automatic = gc.isenabled()
+    collector = QTimer(app)
+    ticks = 0
+
+    def collect_on_gui():
+        nonlocal ticks
+        ticks += 1
+        if ticks % 60 == 0:
+            gc.collect(2)
+        elif gc.get_count()[0] >= gc.get_threshold()[0]:
+            gc.collect(1 if ticks % 5 == 0 else 0)
+
+    if automatic:
+        gc.disable()
+        collector.timeout.connect(collect_on_gui)
+        collector.start(1000)
+    try:
+        if start_worker is not None:
+            start_worker()
+            window.apply_layout_hotkey()
+        if (start_minimized or hub.cfg.start_minimized) and not needs_setup:
+            window.hide()
+        else:
+            window.show()
+        app.exec()
+
+    finally:
+        collector.stop()
+        if automatic:
+            gc.collect()
+            gc.enable()

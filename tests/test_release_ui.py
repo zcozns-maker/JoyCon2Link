@@ -28,7 +28,10 @@ def test_pages_and_checkmarks(app, monkeypatch):
     monkeypatch.setattr(QSystemTrayIcon, "show", lambda self: None)
     monkeypatch.setattr(MainWindow, "apply_layout_hotkey", lambda self: None)
     win = MainWindow(Hub(AppConfig()), threading.Event())
-    assert "Preview" not in win.windowTitle()
+    from PySide6.QtWidgets import QLabel
+    from joycon2link import __version__
+    assert win.windowTitle() == f"JC2L Stable {__version__}"
+    assert any(label.text() == win.windowTitle() for label in win.findChildren(QLabel))
     assert [win.tabs.tabText(i) for i in range(4)] == ["Controllers", "Settings", "Reporting", "Help"]
     for i in (2, 3, 1, 0):
         win.tabs.setCurrentIndex(i)

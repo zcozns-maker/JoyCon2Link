@@ -72,6 +72,22 @@ def level_steps(level: int, hold_s: float = 0.2) -> list[tuple[float, int]]:
     return [(0.0, amplitude_from_byte(level)), (max(0.05, hold_s), 0)]
 
 
+def encode_band_packet(counter: int, high_amp: int, low_amp: int, *, pro: bool = False) -> bytes:
+    """Like encode_rumble_packet, with the high and low bands set separately.
+
+    Used for Lichii Direct rumble, where the game gives a high-band and a
+    low-band amplitude. The band frequencies stay SDL's fixed pair, the same
+    way SDL's Switch 2 driver plays a two-motor rumble; the game's own
+    frequencies are not encoded (UNVERIFIED frequency mapping on Joy-Con 2).
+    """
+
+    high_amp = max(0, min(FULL_AMPLITUDE, int(high_amp)))
+    low_amp = max(0, min(FULL_AMPLITUDE, int(low_amp)))
+    frame = pack_subframe(HF_FREQ, high_amp, LF_FREQ, low_amp)
+    head = bytes([0x02 if pro else 0x01, 0x50 | (counter & 0x0F)])
+    return head + frame + bytes(10)
+
+
 def encode_rumble_packet(counter: int, amplitude: int, *, pro: bool = False) -> bytes:
     """One vibration write, laid out the way SDL's Switch 2 driver does it.
 

@@ -9,17 +9,17 @@ from joycon2link.protocol.ids import Model
 
 
 def test_both_address_forms_collapse_to_one_key():
-    public = "c8:91:43:9f:f2:32/p"
-    random = "c8:91:43:9f:f2:32/r"
-    bare = "c8:91:43:9f:f2:32"
-    assert guard_key(public) == guard_key(random) == guard_key(bare) == "c8:91:43:9f:f2:32"
-    assert guard_key("C8:91:43:9F:F2:32/P") == "c8:91:43:9f:f2:32"
+    public = "02:00:00:00:00:ab/p"
+    random = "02:00:00:00:00:ab/r"
+    bare = "02:00:00:00:00:ab"
+    assert guard_key(public) == guard_key(random) == guard_key(bare) == "02:00:00:00:00:ab"
+    assert guard_key("02:00:00:00:00:AB/P") == "02:00:00:00:00:ab"
 
 
 def test_a_live_session_is_visible_under_either_address_form():
     hub = Hub(AppConfig())
     hub.attach(
-        "c8:91:43:9f:f2:32/p",
+        "02:00:00:00:00:ab/p",
         Model.LEFT,
         interval_ms=7.5,
         latency=0,
@@ -35,20 +35,20 @@ def test_a_live_session_is_visible_under_either_address_form():
                 return live
         return None
 
-    assert live_session("c8:91:43:9f:f2:32/r") is not None
-    assert live_session("c8:91:43:9f:f2:32/r").address == "c8:91:43:9f:f2:32/p"
-    assert live_session("c8:91:43:9f:41:4f/r") is None
+    assert live_session("02:00:00:00:00:ab/r") is not None
+    assert live_session("02:00:00:00:00:ab/r").address == "02:00:00:00:00:ab/p"
+    assert live_session("02:00:00:00:00:cd/r") is None
 
 
 def test_guard_dict_allows_one_loop_per_hand_only():
     from joycon2link.ble.radio import guard_conflict
 
     busy: dict[str, str] = {}
-    busy[guard_key("c8:91:43:9f:f2:32/p")] = "c8:91:43:9f:f2:32/p"
+    busy[guard_key("02:00:00:00:00:ab/p")] = "02:00:00:00:00:ab/p"
     # The same left hand under its random form is refused.
-    assert guard_conflict(busy, "c8:91:43:9f:f2:32/r") == "c8:91:43:9f:f2:32/p"
+    assert guard_conflict(busy, "02:00:00:00:00:ab/r") == "02:00:00:00:00:ab/p"
     # The right hand is a different controller and may connect.
-    assert guard_conflict(busy, "c8:91:43:9f:41:4f/r") is None
+    assert guard_conflict(busy, "02:00:00:00:00:cd/r") is None
 
 
 def test_a_powered_off_hand_retires_its_guard():

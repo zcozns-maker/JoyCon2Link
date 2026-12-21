@@ -1,14 +1,18 @@
-# JoyCon2Link
+# JC2L Stable 0.2.5
 
 JoyCon2Link is an independent program. It is not affiliated with, endorsed by, or supported by Nintendo. Names of controllers are used only to say which hardware it talks to.
 
 It feeds those controllers to PC games and to Switch emulators (Eden, Lichii, and other yuzu-family builds) as a virtual Xbox pad plus a motion stream on `127.0.0.1:26760`.
 
-## Version 0.2.4
+## Windows release
 
-This release keeps the 0.2.3 controls and Lichii Direct protocol. Dedicated Bluetooth adapters now stagger simultaneous Joy-Con connections, retry a failed initial setup sooner, and respond to a new wake signal during a retry delay. The second controller can take about three seconds longer to connect. The 7.5 ms option remains available.
+[Download the Windows x64 installer](https://github.com/zcozns-maker/JoyCon2Link/releases/download/v0.2.5/JoyCon2Link-Setup-0.2.5-Windows-x64.exe). Close any running copy of JC2L before starting the new version. Setup keeps existing stable settings.
 
-After an extended idle period, the left controller sometimes lost its Bluetooth link shortly after reconnecting in hardware tests. If that happens, press a regular button on the affected controller to wake it again. The Reporting tab can prepare a GitHub issue for you to review. Help lists confirmed and unconfirmed adapters separately.
+**Charging grip** Attach both Joy-Con 2 controllers and use a USB data cable. JC2L requests motion input, player LEDs, GL/GR and independent Direct rumble for each hand. Unplug to return to Bluetooth. If another program has already claimed USB and only buttons work, exit that program, reconnect the grip with JC2L running, then reopen the program.
+
+**Lichii Direct** Use a Lichii build containing [PR #3421](https://github.com/zortos293/Lichii/pull/3421). The official December 20 nightly was tested. Select **Enable JoyCon2Link Direct output** on the last page of Connection setup and enable Direct in Lichii. No separate patch is needed on compatible builds. The optional older companion and legacy source patch are for earlier versions and lack the new rumble support.
+
+**Hardware checks** The release candidate passed wired and wireless rumble, motion, GL/GR and three USB reconnects with Steam open on one Windows PC. The final candidate still needs a full rumble retest across an emulator restart. Other PC and adapter combinations may behave differently.
 
 ## Quick setup
 
@@ -230,32 +234,3 @@ A previous Windows app (Joy2Win) rode the normal Windows BLE stack, which is the
 JoyCon2Link's own code is licensed under MIT. See `LICENSE`. Bundled third-party components retain their own licenses.
 
 Realtek firmware in `firmware/` is not MIT. Binary redistribution is allowed by `firmware/LICENCE.rtlwifi_firmware.txt` if the copyright notice and disclaimer travel with it. Those are copied in `NOTICE`. The files are `rtl8761bu_fw.bin`, `rtl8761bu_config.bin`, `rtl8821c_fw.bin`, and `rtl8821c_config.bin`. Do not reverse engineer them, and do not use Realtek's name to promote this program. If a copy is missing, `python scripts/download_firmware.py` fetches the same linux-firmware blobs.
-
-
-### JoyCon2Link 0.2.4 and Lichii Direct
-
-[One combined source patch](patches/Lichii-JoyCon2Link-Direct.patch) includes
-[PR #3421](https://github.com/zortos293/Lichii/pull/3421), synchronized mapping capture,
-and the optical mouse changes. The installer includes this same file in
-`_internal/patches`. Start with a clean matching Lichii build 650 source tree.
-Run `git apply --check <patch-path>`, then `git apply <patch-path>` and rebuild.
-Do not stack older Direct or Motion Preview patches. To use a precompiled
-companion, choose **Install or update Lichii Direct** in Emulator setup.
-
-Settings opens inside the main window. Shortcuts has independent Manual and
-Direct choices. If both actions use SL + SR, Manual prioritizes the grip profile
-and Direct prioritizes mouse mode. Lichii owns its own Join/Split hotkey.
-The game target supports Automatic, Manual and Off. Start with the card
-unchecked for automatic return to normal. A manual selection made during a
-request lasts until release. A game can keep its sensor active between events.
-Older receivers require manual activation. A short vibration signals mouse
-changes when enabled. IMU tracing does not implement a new calibration service.
-
-Direct disables simultaneous virtual gamepad output by default. To share
-with other apps, enable it under General and restart. Steam Input may still
-open a physical USB Joy-Con independently. If desktop controls fire when
-charging, disconnect the data cable and use a separate charger.
-
-Idle sleep pauses output after five minutes. Disconnect releases the link at
-ten minutes of total inactivity. Both timers support Never. Press SYNC after
-a full idle disconnect. Closing the window exits by default on new installs.

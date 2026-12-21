@@ -84,7 +84,7 @@ class SetupWizard(QDialog):
             ("bumble", "Dedicated USB Bluetooth adapter",
              "Lower-latency option for compatible adapters. Requires WinUSB.",
              bool(adapters) or self._choice == "bumble"),
-            ("hid", "Windows gamepads only", "For standard controllers without Joy-Con 2 BLE.", True),
+            ("hid", "USB grip and gamepads", "Use wired Joy-Con 2 input without Bluetooth scanning.", True),
         ):
             button = QRadioButton(f"{label}\n{detail}")
             button.setObjectName("connectionOption")
@@ -330,6 +330,7 @@ class SetupWizard(QDialog):
 
     def _save(self, *, complete: bool) -> None:
         cfg = self.hub.cfg
+        before = (cfg.backend, cfg.dongle_select, cfg.interval_ms, cfg.dual_interval_ms, cfg.hid_enable)
         cfg.backend = self._selected()
         if cfg.backend == "bumble":
             cfg.dongle_select = str(self.adapter.currentData())
@@ -343,8 +344,43 @@ class SetupWizard(QDialog):
         if path is None:
             path = bundle_root() / "joycon2link.toml"
         save_config(path, cfg)
-        if not self.first_run:
-            self.hub.set_banner("Setup saved. Restart JoyCon2Link to apply the connection and Direct settings.")
+        # Direct output starts and stops live (Grip Preview 10), no restart.
+        direct_text = self.hub.set_direct_enabled(cfg.lichii_direct)
+        if self.first_run:
+            return
+        after = (cfg.backend, cfg.dongle_select, cfg.interval_ms, cfg.dual_interval_ms, cfg.hid_enable)
+        if after == before:
+            self.hub.set_banner(f"Setup saved. {direct_text}")
+            return
+        self.hub.set_banner("Setup saved. Restart JoyCon2Link to use the new Bluetooth connection. "
+                            + direct_text)
+        self._ask_restart(direct_text)
+
+    def _ask_restart(self, direct_text: str) -> None:
+        """A connection change still needs a restart: say so plainly and offer it."""
+
+        from PySide6.QtWidgets import QMessageBox
+
+        owner = self.parent()
+        # Parented to the main window, so it outlives this wizard. Window-modal and
+        # non-blocking: the wizard can close while the question stays up.
+        box = QMessageBox(owner if owner is not None else self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle("Restart JoyCon2Link")
+        box.setText("Restart JoyCon2Link to use the new Bluetooth connection.")
+        box.setInformativeText(direct_text + " The Joy-Cons reconnect after the restart.")
+        now = box.addButton("Restart now", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton("Later", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(now)
+        restart = getattr(owner, "restart_now", None)
+
+        def chosen(button) -> None:
+            if button is now and restart is not None:
+                restart()
+
+        box.buttonClicked.connect(chosen)
+        self.restart_prompt = box
+        box.open()
 
 
 def _guide(choice: str) -> str:
@@ -366,7 +402,7 @@ def _guide(choice: str) -> str:
         )
     if choice == "hid":
         return (
-            "No Zadig and no Joy-Con 2 radio. Pair each pad in Windows Settings, then "
+            "Connect the grip with a USB data cable. Bluetooth scanning stays off. For other pads, "
             "start this program. DualShock 4, Pro controllers, and similar pads show up "
             "as their own Xbox pad.\n\n"
             "Optional: HidHide can hide the physical pad so a game does not see it twice. "

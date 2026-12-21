@@ -99,7 +99,7 @@ async def run_winrt_radio(cfg, hub, stop) -> None:
     from joycon2link.protocol.advertise import parse_manufacturer
     from joycon2link.protocol.commands import assert_no_pairing_write, session_writes
     from joycon2link.protocol.ids import vibration_uuid
-    from joycon2link.protocol.rumble import amplitude_from_byte, encode_rumble_packet, rumble_steps
+    from joycon2link.protocol.rumble import amplitude_from_byte, encode_band_packet, encode_rumble_packet, rumble_steps
     from joycon2link.protocol.ids import CHAR_COMMAND, CHAR_INPUT, INPUT_SERVICE
 
     hub.note(
@@ -203,7 +203,7 @@ async def run_winrt_radio(cfg, hub, stop) -> None:
         pending.pop(address, None)
         if (
             not stop.is_set() and address not in sessions and not hub.link_paused(address)
-            and hub.idle_reconnect_allowed(address)
+            and not hub.usb_blocks_ble(model) and hub.idle_reconnect_allowed(address)
         ):
             sessions[address] = asyncio.create_task(run_hand(numeric, address, model))
 
@@ -217,7 +217,7 @@ async def run_winrt_radio(cfg, hub, stop) -> None:
         if not hub.idle_reconnect_allowed(address, sync=bool(info and info.sync_advertisement), advertisement=True):
             return
         model = info.model if info else known.get(address)
-        if model is None or (address not in known and cfg.require_sync and not info.sync_advertisement):
+        if model is None or hub.usb_blocks_ble(model) or (address not in known and cfg.require_sync and not info.sync_advertisement):
             log_decision(address, details, "waiting for SYNC on unknown controller")
             return
         delay = retry_at.get(address, 0) - loop.time()
@@ -249,8 +249,30 @@ async def run_winrt_radio(cfg, hub, stop) -> None:
         elif hub.link_paused(address):
             task.cancel()
 
+    def hold_model(model):
+        """The USB grip owns this hand: drop its pending and half-open sessions."""
+        for address, other in list(known.items()):
+            if other is not model:
+                continue
+            timer = pending.pop(address, None)
+            if timer is not None:
+                timer.cancel()
+            live = hub.controllers.get(address)
+            task = sessions.get(address)
+            if task is not None and not (live and live.connected):
+                log.info("winrt: %s: USB grip owns the hand; cancelling its Bluetooth session", address)
+                task.cancel()
+
+    def search_model(model):
+        for address, other in list(known.items()):
+            if other is model:
+                log.info("winrt: %s: wireless search after USB unplug", address)
+                resume(address)
+
     hub.on_link_release = lambda address: loop.call_soon_threadsafe(release_session, address)
     hub.on_link_resume = lambda address: loop.call_soon_threadsafe(resume, address)
+    hub.on_usb_hold = lambda model: loop.call_soon_threadsafe(hold_model, model)
+    hub.on_wireless_search = lambda model: loop.call_soon_threadsafe(search_model, model)
     token = watcher.add_received(on_received)
     watcher.start()
     hub.note("Windows Bluetooth scan started. Hold SYNC to connect.")
@@ -283,6 +305,8 @@ async def run_winrt_radio(cfg, hub, stop) -> None:
         supervisor.cancel()
         hub.on_link_release = None
         hub.on_link_resume = None
+        hub.on_usb_hold = None
+        hub.on_wireless_search = None
         for timer in pending.values():
             timer.cancel()
         watcher.stop()
@@ -593,6 +617,27 @@ async def _session(
                             log.info("winrt: %s %s write failed (%s)", address, kind, exc)
                         continue
                     if kind != "rumble" or vib is None:
+                        continue
+                    if payload == "direct":
+                        # Lichii Direct rumble: live level from the hub, stops on zero or timeout.
+                        started = asyncio.get_running_loop().time()
+                        while True:
+                            frame = hub.direct_rumble_frame(address)
+                            counter = (counter + 1) & 0x0F
+                            writer = data_writer()
+                            writer.write_bytes(bytearray(encode_band_packet(counter, *(frame or (0, 0)))))
+                            try:
+                                await asyncio.wait_for(vib.write_value_async(writer.detach_buffer()), 1.0)
+                            except Exception as exc:
+                                log.info("winrt: %s Direct rumble write failed (%s)", address, exc)
+                                break
+                            if frame is None:
+                                break
+                            if asyncio.get_running_loop().time() - started > 0.4:
+                                # Let queued LED writes through, then carry on.
+                                hub.continue_direct_rumble(address)
+                                break
+                            await asyncio.sleep(0.012)
                         continue
                     if payload == "mouse_toggle":
                         start = asyncio.get_running_loop().time()

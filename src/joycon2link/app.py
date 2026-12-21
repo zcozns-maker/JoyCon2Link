@@ -48,8 +48,25 @@ class LayoutFeedback(asyncio.DatagramProtocol):
 
 
 async def _serve(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
-    virtual = cfg.virtual if hub.direct is None or cfg.direct_virtual else "none"
-    pads = VirtualPads(virtual, on_vibration=hub.apply_pad_rumble)
+    from joycon2link.output.direct_live import DirectRouter
+    from joycon2link.output.focus import FocusHandoff
+    from joycon2link.output.steam_watch import SteamWatch, steam_running
+
+    # Direct output, the Xbox pad gate, the Steam watch and the focus hand-off
+    # are re-planned live whenever Direct is turned on or off (no restart).
+    router = DirectRouter(hub, steam_factory=lambda: SteamWatch().start(),
+                          focus_factory=lambda steam: FocusHandoff(steam=steam))
+    router.refresh()
+    # The pad gate (router.pads_allowed) keeps the pad idle when Direct wants it
+    # off, so the pad kind no longer depends on Direct at start-up.
+    pads = VirtualPads(cfg.virtual, on_vibration=hub.apply_pad_rumble)
+
+    from joycon2link.input.hidhide_auto import HidHideManager
+
+    cloak = HidHideManager(cfg, steam=steam_running)
+    hub.cloak = cloak
+    hub.on_grip_enumerated = cloak.schedule_apply
+    threading.Thread(target=cloak.startup, daemon=True, name="HidHide").start()
     server: DsuServer | None = None
     if cfg.dsu_enable:
         server = DsuServer(cfg.dsu_host, cfg.dsu_port, server_id=0x4A43324C, on_rumble=hub.apply_rumble)
@@ -63,13 +80,21 @@ async def _serve(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
     # Windows Proactor loop starves Bumble's USB thread callbacks.
     wake = asyncio.Event()
     loop = asyncio.get_running_loop()
-    feedback = None
-    if hub.direct is not None:
-        try:
-            feedback, _ = await loop.create_datagram_endpoint(
-                lambda: LayoutFeedback(hub), local_addr=("127.0.0.1", 26772))
-        except OSError as exc:
-            log.warning("Layout feedback unavailable: %s", exc)
+    feedback_box: dict[str, object] = {"transport": None}
+
+    async def sync_feedback() -> None:
+        transport = feedback_box["transport"]
+        if router.direct_active and transport is None:
+            try:
+                feedback_box["transport"], _ = await loop.create_datagram_endpoint(
+                    lambda: LayoutFeedback(hub), local_addr=("127.0.0.1", 26772))
+            except OSError as exc:
+                log.warning("Layout feedback unavailable: %s", exc)
+        elif not router.direct_active and transport is not None:
+            transport.close()  # type: ignore[attr-defined]
+            feedback_box["transport"] = None
+
+    await sync_feedback()
     hub.on_output = lambda: loop.call_soon_threadsafe(wake.set)
 
     pushed = {"slots": 0}
@@ -83,6 +108,9 @@ async def _serve(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
                 pass
             wake.clear()
             try:
+                if router.refresh():
+                    await sync_feedback()
+                    last = -1  # re-sync the pads under the new plan
                 generation, state, samples = hub.take_output()
                 if generation != last:
                     last = generation
@@ -90,13 +118,19 @@ async def _serve(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
                         if hub.take_pad_reset():
                             pads.reset()
                         combined, devices = hub.gamepad_targets()
+                        focus = router.focus
+                        if focus is not None:
+                            focus.poll()
+                            combined, devices = focus.filter_targets(combined, devices)
+                        if not router.pads_allowed():
+                            combined, devices = None, {}
                         pads.sync(combined, devices, reasons=hub.pad_reasons())
                         del state
                     except Exception as exc:
                         hub.note(f"virtual pad update failed: {exc}")
                     if server is not None:
                         server.publish(samples)
-                        if samples and not pushed["slots"]:
+                        if samples and len(samples) != pushed["slots"]:
                             log.info("dsu: publishing %d motion slot(s)", len(samples))
                         if not samples and pushed["slots"]:
                             log.info("dsu: no motion slots to publish")
@@ -131,6 +165,10 @@ async def _serve(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
 
     watcher = HidWatcher(cfg, hub)
     watcher.start()
+    from joycon2link.input.grip_usb import GripWatcher
+    grip_usb = GripWatcher(hub)
+    hub.usb_rescan = grip_usb.rescan
+    grip_usb.start()
 
     async def radio() -> None:
         if cfg.backend in {"auto", "bumble"}:
@@ -171,15 +209,17 @@ async def _serve(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
                 hub.set_banner("Open Setup to select a different Bluetooth connection.")
                 await stop.wait()
         else:
-            hub.set_dongle("Windows HID only. No Zadig and no Joy-Con 2 radio.")
+            hub.set_dongle("USB grip and gamepads. Bluetooth scanning is off.")
             hub.note("Pair DualShock, Pro, and other pads in Windows Settings.")
             await stop.wait()
 
     try:
         await radio()
     finally:
-        if feedback is not None:
-            feedback.close()
+        if feedback_box["transport"] is not None:
+            feedback_box["transport"].close()  # type: ignore[attr-defined]
+        hub.usb_rescan = None
+        grip_usb.stop()
         watcher.stop()
         stop.set()
         pump_task.cancel()
@@ -187,6 +227,9 @@ async def _serve(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
         await asyncio.gather(pump_task, idle_task, return_exceptions=True)
         hub.release_mouse_buttons()
         pads.close()
+        router.close()
+        hub.on_grip_enumerated = None
+        await asyncio.to_thread(cloak.shutdown)
         if server is not None:
             server.close()
 
@@ -215,6 +258,12 @@ async def console_main(cfg: AppConfig, hub: Hub) -> None:
 
 def run(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    from joycon2link.ui.restart import take_wait_flag, wait_for_exit
+
+    previous = take_wait_flag(argv)
+    if previous is not None:
+        # Restarted from the window: let the old process release the radio and mutex.
+        wait_for_exit(previous)
     config_path = None
     if "--config" in argv:
         index = argv.index("--config")
@@ -271,11 +320,8 @@ def run(argv: list[str] | None = None) -> int:
 
     def start_direct_output() -> None:
         if "--lichii-direct" in argv or cfg.lichii_direct:
-            try:
-                hub.direct = LichiiDirect()
-                log.info("Lichii Direct output enabled on 127.0.0.1:26771")
-            except OSError:
-                log.exception("Could not start Lichii Direct output")
+            # The same path the wizard and Settings use to turn Direct on live.
+            hub.set_direct_enabled(True)
     if sys.platform == "win32":
         from joycon2link.output.win_mouse import SendInputMouse
 

@@ -145,21 +145,65 @@ class Snapshot:
     notice: str = ""
 
 
+def choose_transport(usb_present: bool, usb_streaming: bool, ble_connected: bool,
+                     ble_seated: bool) -> str:
+    """Pick the link for one hand from what is observable.
+
+    usb_present: its USB HID interface is enumerated (hand is in a powered grip).
+    usb_streaming: USB has delivered input. ble_seated: a wireless report carried
+    the "seated in the grip" rail status.
+    "usb" and "usb-pending" mean use USB and hold Bluetooth, "wireless-seated"
+    is a hand in the grip that is not on USB (grip not cabled to the PC),
+    "wireless" is a free hand, "none" is not connected.
+    """
+    if usb_streaming:
+        return "usb"
+    if usb_present:
+        return "usb-pending"
+    if ble_connected:
+        return "wireless-seated" if ble_seated else "wireless"
+    return "none"
+
+
 class Hub:
     def __init__(self, cfg: AppConfig, *, direct: LichiiDirect | None = None) -> None:
         self.direct = direct
         self.cfg = cfg
+        # Focus-aware hand-off (output.focus.FocusHandoff) or None. Set by the app.
+        self.focus = None
         self._lock = threading.RLock()
         self.mode_gesture = ModeGesture(cfg.mode_hold_s, cfg.mode_hold_buttons)
         self.on_link_resume = None
         self.on_link_release = None
+        # Radio hooks: stop reconnecting a hand the USB grip now owns, and start
+        # a wireless search for a hand that left the grip. Set by the transport.
+        self.on_usb_hold = None
+        self.on_wireless_search = None
+        # Steam-friendly hiding: the HidHideManager, and its hook for a hand
+        # that (re-)enumerated on the grip.
+        self.cloak = None
+        self.on_grip_enumerated = None
+        self.usb_cmd_status: dict[str, str] = {}
+        self._usb_scanned = False
+        self._started_at = time.monotonic()
+        self._search_until: dict[Model, float] = {}
+        self._unplug_due: dict[Model, float] = {}
         self._rumble: dict[str, tuple[int, float]] = {}
         self._rumble_logged: dict[int, int] = {}
+        # Lichii Direct rumble (J2LR): address -> (high 10-bit, low 10-bit, deadline).
+        self._direct_rumble: dict[str, tuple[int, int, float]] = {}
+        self._direct_rumble_playing: set[str] = set()
+        self._direct_rumble_polled: dict[str, float] = {}
+        self._direct_rumble_logged: dict[int, tuple[int, int]] = {}
+        # Bumped whenever Lichii Direct output starts or stops, so the output
+        # loop can re-plan the Xbox pad, Steam watch, hand-off and feedback port.
+        self.direct_generation = 0
         self._cadence: dict[str, deque[float]] = {}
         self._cadence_seen: dict[str, int] = {}
         self._zl_state: dict[str, tuple[bool, bool]] = {}
         self._cadence_last: dict[str, float] = {}
         self._paused_links: set[str] = set()
+        self._usb_first_seen: dict[Model, float] = {}
         self._full_release: set[str] = set()
         self._idle_disconnected: dict[str, float] = {}
         self.controllers: dict[str, LiveController] = {}
@@ -458,6 +502,7 @@ class Hub:
         supervision_ms: float | None,
         dle_tx_octets: int | None,
         mtu: int | None,
+        source: str = "ble",
     ) -> None:
         with self._lock:
             live = self.controllers.get(address)
@@ -477,14 +522,158 @@ class Hub:
             live.idle_sleeping = False
             live.last_activity = None
             live.connected = True
+            live.source = source
             live.interval_ms = interval_ms
             live.latency = latency
             live.supervision_ms = supervision_ms
             live.dle_tx_octets = dle_tx_octets
             live.mtu = mtu
             live.detail = "connected"
+            if source == "usb":
+                for other in list(self.controllers.values()):
+                    if (other.connected and other.model is model and other.source in {"ble", "winrt"}
+                            and other.grip_report_state is True):
+                        self.release_link(other.address)
+                        self.detach(other.address, "Switched to USB")
         self.note(f"{model.label} {address} link {interval_ms} ms")
         self.refresh_leds()
+
+    USB_GRACE_S = 8.0
+    USB_SCAN_WAIT_S = 3.0
+    # A grip that drops and re-enumerates a hand within this window is a
+    # glitch, not an unplug: no wireless search, no Bluetooth race.
+    UNPLUG_SETTLE_S = 1.5
+    SEARCH_WINDOW_S = 20.0
+
+    def usb_scan_finished(self) -> None:
+        """Grip watcher: the first USB enumeration pass is done."""
+        with self._lock:
+            if not self._usb_scanned:
+                self._usb_scanned = True
+                log.info("USB grip scan done; hand locations: %s", self.locations_text())
+
+    def usb_scan_pending(self) -> bool:
+        """True during startup until the first USB pass has run (bounded).
+
+        The radio waits on this before its first direct connect, so a hand that
+        is already seated in the grip is not dialled over Bluetooth.
+        """
+        with self._lock:
+            if self._usb_scanned or not self.cfg.usb_grip:
+                return False
+            return self.clock() - self._started_at < self.USB_SCAN_WAIT_S
+
+    def usb_seen(self, model: Model, present: bool) -> None:
+        """Grip watcher: a USB HID interface for this hand is (not) enumerated.
+
+        Enumeration comes before the first input report. During that gap the
+        controller is on USB power and has dropped BLE, so a BLE reconnect or
+        pairing claim only fights the grip for the radio.
+        """
+        with self._lock:
+            was = model in self._usb_first_seen
+            if present:
+                self._usb_first_seen.setdefault(model, self.clock())
+            else:
+                self._usb_first_seen.pop(model, None)
+            hold = self.on_usb_hold
+            ble = [live.address for live in self.controllers.values()
+                   if live.model is model and live.connected and live.source in {"ble", "winrt"}]
+        if present and not was:
+            hook = self.on_grip_enumerated
+            if hook:
+                hook(model)
+            with self._lock:
+                settling = self._unplug_due.pop(model, None) is not None
+            if settling:
+                log.info("%s: back in the USB grip within %.1f s; staying on USB", model.label,
+                         self.UNPLUG_SETTLE_S)
+            log.info("%s: in the USB grip (enumerated); choosing USB, holding Bluetooth", model.label)
+            for address in ble:
+                self.release_link(address)
+            if hold:
+                hold(model)
+        elif was and not present:
+            with self._lock:
+                self._unplug_due[model] = self.clock() + self.UNPLUG_SETTLE_S
+            log.info("%s: USB interface gone; confirming the unplug for %.1f s", model.label,
+                     self.UNPLUG_SETTLE_S)
+
+    def poll_unplugged(self) -> list[Model]:
+        """Grip watcher, every pass: confirm unplugs whose settle window ran out."""
+        with self._lock:
+            now = self.clock()
+            due = [m for m, at in self._unplug_due.items() if now >= at]
+            for model in due:
+                self._unplug_due.pop(model, None)
+        if len(due) == 2:
+            log.info("both hands left USB together (grip power or hub reset, or the cable); "
+                     "each hand returns over Bluetooth on its own")
+        for model in due:
+            self.usb_unplugged(model)
+        return due
+
+    def usb_settling(self, model: Model) -> bool:
+        with self._lock:
+            return model in self._unplug_due
+
+    def usb_unplugged(self, model: Model) -> None:
+        """A hand left the grip. Start a wireless search unless the user turned it off."""
+        if not self.cfg.usb_unplug_search:
+            log.info("%s: left the USB grip; wireless search is off, waiting for a wake or SYNC advertisement",
+                     model.label)
+            return
+        with self._lock:
+            self._search_until[model] = self.clock() + self.SEARCH_WINDOW_S
+            addresses = [live.address for live in self.controllers.values() if live.model is model]
+            addresses += [a for a, kind in self.cfg.remembered.items() if kind == model.value]
+            for address in addresses:
+                self._idle_disconnected.pop(guard_key(address), None)
+            search = self.on_wireless_search
+        log.info("%s: left the USB grip; searching wirelessly (scan, direct connect, wake)", model.label)
+        self.note(f"{model.label}: USB unplugged, searching wirelessly")
+        if search:
+            search(model)
+
+    def wireless_search_active(self, model: Model) -> bool:
+        with self._lock:
+            return self.clock() < self._search_until.get(model, 0.0)
+
+    def hand_location(self, model: Model) -> str:
+        """Where this hand is now: usb, usb-pending, wireless-seated, wireless or none."""
+        with self._lock:
+            usb_streaming = self.usb_active(model)
+            usb_present = model in self._usb_first_seen
+            ble = [live for live in self.controllers.values()
+                   if live.model is model and live.connected and live.source in {"ble", "winrt"}]
+            seated = any(live.grip_report_state is True for live in ble)
+        return choose_transport(usb_present, usb_streaming, bool(ble), seated)
+
+    def locations_text(self) -> str:
+        return ", ".join(f"{m.label}: {self.hand_location(m)}" for m in (Model.LEFT, Model.RIGHT))
+
+    def usb_pending(self, model: Model) -> bool:
+        """True while a USB interface is enumerated but has not reported yet.
+
+        Bounded by USB_GRACE_S so a grip that enumerates and never streams
+        cannot lock out wireless.
+        """
+        with self._lock:
+            since = self._usb_first_seen.get(model)
+            if since is None:
+                return False
+            live = self.controllers.get("USB-" + model.value)
+            if live and live.connected and live.source == "usb":
+                return False
+            return self.clock() - since < self.USB_GRACE_S
+
+    def usb_blocks_ble(self, model: Model) -> bool:
+        return self.usb_active(model) or self.usb_pending(model) or self.usb_settling(model)
+
+    def usb_active(self, model: Model) -> bool:
+        with self._lock:
+            live = self.controllers.get("USB-" + model.value)
+            return bool(live and live.connected and live.source == "usb")
 
     def addresses_for_slot(self, slot: int) -> list[str]:
         with self._lock:
@@ -553,6 +742,116 @@ class Hub:
                 self._feedback_one(address, "rumble", level)
             elif not level and previous and previous[0]:
                 self._feedback_one(address, "rumble", 0)
+
+    def set_direct_enabled(self, enabled: bool) -> str:
+        """Start or stop Lichii Direct output live, without restarting JoyCon2Link.
+
+        Returns a short status line. Raises nothing: a socket error leaves Direct
+        off and says so.
+        """
+
+        with self._lock:
+            current = self.direct
+            if bool(enabled) == (current is not None):
+                return "Lichii Direct output is already " + ("on" if enabled else "off") + "."
+            if enabled:
+                try:
+                    self.direct = LichiiDirect()
+                except OSError as exc:
+                    log.exception("Could not start Lichii Direct output")
+                    return f"Could not start Lichii Direct output: {exc}"
+            else:
+                self.direct = None
+            self.direct_generation += 1
+            stopped = list(self._direct_rumble)
+            self._direct_rumble.clear()
+        if current is not None:
+            current.close()
+        del stopped  # their players see no entry on the next frame and send a stop
+        text = ("Lichii Direct output on (127.0.0.1:26771). No restart needed." if enabled
+                else "Lichii Direct output off. No restart needed.")
+        log.info(text)
+        self.note(text)
+        wake = self.on_output
+        if wake is not None:
+            wake()
+        return text
+
+    def apply_direct_rumble(self, command) -> None:
+        """Rumble Lichii asked for on one Joy-Con 2 through Lichii Direct (J2LR)."""
+
+        from joycon2link.protocol.rumble import FULL_AMPLITUDE
+
+        side = int(command.side)
+        model = Model.RIGHT if side == 1 else Model.LEFT
+        high = int(round(command.high_amp * FULL_AMPLITUDE))
+        low = int(round(command.low_amp * FULL_AMPLITUDE))
+        if not getattr(self.cfg, "direct_rumble", True):
+            high = low = 0
+        focus = self.focus
+        if focus is not None and not focus.direct_live():
+            # Another window has the Joy-Cons; Lichii in the background stays quiet.
+            high = low = 0
+        deadline = self.clock() + float(command.ttl_s)
+        queue: list[str] = []
+        with self._lock:
+            addresses = [
+                live.address for live in self.controllers.values()
+                if live.connected and live.model is model
+            ]
+            for address in addresses:
+                if high or low:
+                    self._direct_rumble[address] = (high, low, deadline)
+                    polled = self._direct_rumble_polled.get(address, 0.0)
+                    # Queue a player when none runs, or when the one that ran has gone
+                    # quiet (a failed write ends it without a final frame call).
+                    if address not in self._direct_rumble_playing or self.clock() - polled > 0.15:
+                        self._direct_rumble_playing.add(address)
+                        self._direct_rumble_polled[address] = self.clock()
+                        queue.append(address)
+                elif address in self._direct_rumble:
+                    self._direct_rumble[address] = (0, 0, deadline)
+        if self._direct_rumble_logged.get(side) != (high, low) and (high or low or side in self._direct_rumble_logged):
+            self._direct_rumble_logged[side] = (high, low)
+            log.info("Direct rumble %s high=%d low=%d -> %s", model.label, high, low,
+                     ", ".join(addresses) or "no hand")
+        for address in queue:
+            self._feedback_one(address, "rumble", "direct")
+
+    def direct_rumble_frame(self, address: str) -> tuple[int, int] | None:
+        """(high, low) 10-bit amplitudes to play now, or None when the motor must stop.
+
+        The radio calls this every refresh while it plays a "direct" rumble. A
+        hand whose time-to-live passed without a new J2LR packet stops here, so
+        a Lichii that hangs or quits can never leave a motor running.
+        """
+
+        with self._lock:
+            self._direct_rumble_polled[address] = self.clock()
+            entry = self._direct_rumble.get(address)
+            if entry is None or self.clock() >= entry[2] or not (entry[0] or entry[1]):
+                self._direct_rumble.pop(address, None)
+                self._direct_rumble_playing.discard(address)
+                return None
+            return entry[0], entry[1]
+
+    def continue_direct_rumble(self, address: str) -> None:
+        """Re-queue a long Direct rumble so LED and other feedback can run between chunks."""
+
+        self._feedback_one(address, "rumble", "direct")
+
+    def _poll_direct(self) -> None:
+        direct = self.direct
+        take = getattr(direct, "take_rumble", None)
+        if take is None:
+            return
+        try:
+            commands = take()
+        except Exception:
+            log.exception("Lichii Direct rumble read failed")
+            return
+        for command in commands:
+            self.apply_direct_rumble(command)
 
     def _decay_rumble(self) -> None:
         """DSU only sends rumble while it wants it, so silence must stop the motor."""
@@ -703,8 +1002,9 @@ class Hub:
             live = self.controllers.get(address)
             if live is None:
                 return
-            if self.direct is not None and live.connected and live.model in (Model.LEFT, Model.RIGHT):
-                self.direct.send(int(live.model is Model.RIGHT), connected=False)
+            direct = self.direct
+            if direct is not None and live.connected and live.model in (Model.LEFT, Model.RIGHT):
+                direct.send(int(live.model is Model.RIGHT), connected=False)
             live.auto_requested = False
             live.mouse_override = None
             live.grip_switch.reset()
@@ -713,6 +1013,8 @@ class Hub:
             live.has_input = False
             self._outbox.pop(address, None)
             self._rumble.pop(address, None)
+            self._direct_rumble.pop(address, None)
+            self._direct_rumble_playing.discard(address)
             if not live.idle_sleeping:
                 live.last_activity = None
             live.idle_mouse_position = None
@@ -728,6 +1030,10 @@ class Hub:
             live.raw_gyro_dps = live.wire_accel = None
             live.mouse_held.clear()
             live.detail = reason
+            if live.source == "usb":
+                self.controllers.pop(address, None)
+                for cache in (self._cadence, self._cadence_seen, self._cadence_last, self._solo_hold):
+                    cache.pop(address, None)
         self.note(f"{address} disconnected ({reason})")
         self._publish(time.monotonic())
 
@@ -747,12 +1053,24 @@ class Hub:
                 # In both wireless captures these two status bits cleared
                 # when the controller was seated in the charging grip.
                 seated = (data[7] & 0xC0) == 0
+                if live.source in {"ble", "winrt"} and (self.usb_active(live.model)
+                                                        or (seated and self.usb_pending(live.model))):
+                    log.info("%s: BLE report while the USB grip owns this hand; switching to USB",
+                             live.model.label)
+                    self.release_link(address)
+                    self.detach(address, "Switched to USB")
+                    return
                 if seated != live.grip_report_state:
                     live.grip_report_state = seated
                     if seated:
                         log.info("%s rail status changed; enabling grip buttons", live.model.label)
                         self._feedback_one(address, "grip_enable", None)
             live.timing.push(host_time, report.counter)
+            if live.source == "usb" and (live.last_buttons ^ int(report.buttons)) & 0x03000000:
+                for button in (Button.GL, Button.GR):
+                    if (live.last_buttons ^ int(report.buttons)) & int(button):
+                        log.info("%s: %s %s", address, button.name,
+                                 "pressed" if report.buttons & button else "released")
             live.last_buttons = int(report.buttons)
             live.grip_switch.hold_s = self.mode_gesture.hold_s
             live.grip_switch.buttons = self.cfg.mode_hold_buttons
@@ -797,12 +1115,23 @@ class Hub:
             if moving or live.last_activity is None:
                 live.last_activity = self.clock()
             live.has_input = True
-            if self.direct is not None and live.model in (Model.LEFT, Model.RIGHT):
+            direct = self.direct
+            if direct is not None and live.model in (Model.LEFT, Model.RIGHT):
                 right = live.model is Model.RIGHT
-                self.direct.send(
-                    int(right), live.last_buttons, live.last_right if right else live.last_left,
-                    report.accel, report.gyro,
-                )
+                focus = self.focus
+                buttons = live.last_buttons
+                if focus is not None:
+                    focus.observe(int(right), buttons)
+                    buttons = focus.direct_buttons(buttons)
+                if buttons is None:
+                    # Another window (or the Steam overlay) has the Joy-Cons: keep Lichii
+                    # Direct connected but neutral.
+                    direct.send(int(right))
+                else:
+                    direct.send(
+                        int(right), buttons, live.last_right if right else live.last_left,
+                        report.accel, report.gyro,
+                    )
             if report.accel is not None and report.gyro is not None:
                 accel_g = tuple(v / self._motion.accel_lsb_per_g for v in report.accel)
                 gyro_dps = tuple(
@@ -829,6 +1158,7 @@ class Hub:
                 live.wheel_motion = wire
                 wire = self._steer_locked(live, wire)
                 live.last_motion = wire
+        self._poll_direct()
         self._decay_rumble()
         moment = self.clock()
         self._apply_recal_event(self._gesture_from_controllers(moment))
@@ -928,17 +1258,19 @@ class Hub:
                     live.optical_logged += 1
             else:
                 live.optical_window.clear()
+            direct = self.direct
             if (
-                self.direct is not None and self.cfg.mouse_target == "game"
+                direct is not None and self.cfg.mouse_target == "game"
                 and enabled and live.model in (Model.LEFT, Model.RIGHT)
             ):
                 live.mouse_held.clear()
                 if sample is None:
                     return
-                self.direct.send_optical(
-                    int(live.model is Model.RIGHT), sample.x, sample.y,
-                    on_surface=not sample.lifted,
-                )
+                if self.focus is None or self.focus.direct_live():
+                    direct.send_optical(
+                        int(live.model is Model.RIGHT), sample.x, sample.y,
+                        on_surface=not sample.lifted,
+                    )
                 return
             mapping = DEFAULT_CLICK_MAP.get(live.model.value, {})
             lifted = delta is not None and delta.lifted
@@ -1648,6 +1980,8 @@ class Hub:
                     {
                         "model": live.model.value,
                         "label": self._friendly(live),
+                        "grip_connection": ("USB grip" if live.source == "usb" else
+                                            "Wireless grip" if live.grip_report_state else ""),
                         "address": live.address,
                         "connected": live.connected,
                         "pc_link": live.source in {"ble", "winrt"},

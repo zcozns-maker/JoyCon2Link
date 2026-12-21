@@ -1,0 +1,9 @@
+VSVersionInfo(
+ ffi=FixedFileInfo(filevers=(0,2,5,0),prodvers=(0,2,5,0),mask=63,flags=0,OS=0x40004,fileType=1,subtype=0,date=(0,0)),
+ kids=[StringFileInfo([StringTable('040904B0',[
+ StringStruct('FileDescription','JC2L Stable 0.2.5'),
+ StringStruct('ProductName','JC2L Stable 0.2.5'),
+ StringStruct('OriginalFilename','JoyCon2Link.exe'),
+ StringStruct('FileVersion','0.2.5'),
+ StringStruct('ProductVersion','0.2.5')])]),
+ VarFileInfo([VarStruct('Translation',[1033,1200])])])
