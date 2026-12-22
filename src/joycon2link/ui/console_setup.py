@@ -13,7 +13,7 @@ class ConsoleSetup(QDialog):
         self.setWindowTitle("Console setup")
         box = QVBoxLayout(self)
         label = QLabel("Experimental guides. Check the output and test each feature in your emulator. "
-                       "This window leaves emulator settings unchanged.")
+                       "Only a confirmed RetroArch edit writes settings.")
         label.setWordWrap(True)
         box.addWidget(label)
         form = QFormLayout()
@@ -24,6 +24,14 @@ class ConsoleSetup(QDialog):
         form.addRow("Emulator", self.emulator)
         form.addRow("Test", self.player)
         box.addLayout(form)
+        tools = QHBoxLayout()
+        find = QPushButton("Find emulators in folder")
+        find.clicked.connect(self.find_apps)
+        self.ports = QPushButton("RetroArch player ports")
+        self.ports.clicked.connect(self.edit_ports)
+        tools.addWidget(find)
+        tools.addWidget(self.ports)
+        box.addLayout(tools)
         self.body = QPlainTextEdit()
         self.body.setReadOnly(True)
         box.addWidget(self.body)
@@ -50,6 +58,38 @@ class ConsoleSetup(QDialog):
         self.select()
         self.emulator.setCurrentText(initial)
 
+    def edit_ports(self):
+        from .retro_ports import Ports
+        dialog = Ports(self)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def find_apps(self):
+        from PySide6.QtWidgets import QFileDialog, QInputDialog
+        from joycon2link.setup.discovery import discover
+        folder = QFileDialog.getExistingDirectory(self, "Select an emulator folder")
+        if not folder:
+            return
+        try:
+            matches, limited = discover(folder)
+        except (OSError, ValueError) as exc:
+            self.status.setText(str(exc))
+            return
+        if limited:
+            self.status.setText("Search limit reached. Choose a narrower folder.")
+        if not matches:
+            if not limited:
+                self.status.setText("No recognized names within two levels. Try the emulator folder.")
+            return
+        choices = [(i, app, f"{p.system}  /  {path}") for app, path in matches
+                   for i, p in enumerate(PROFILES) if app in p.apps]
+        names = [entry[2] for entry in choices]
+        choice, ok = QInputDialog.getItem(self, "Possible installations", "Select a setup guide", names, editable=False)
+        if ok:
+            i, app, _ = choices[names.index(choice)]
+            self.system.setCurrentIndex(i)
+            self.emulator.setCurrentText(app)
+
     def select(self):
         self.emulator.blockSignals(True)
         self.emulator.clear()
@@ -63,6 +103,7 @@ class ConsoleSetup(QDialog):
         target = PROFILES[self.system.currentIndex()]
         self.body.setPlainText(plan(target, self.emulator.currentText(), self.player.currentIndex()+1,
                                     self.hub.cfg, self.hub.snapshot().controllers))
+        self.ports.setVisible(self.emulator.currentText() == "RetroArch")
         self.probe.setVisible(target.motion)
         self.probe.setEnabled(self.hub.cfg.dsu_enable)
 
