@@ -7,6 +7,10 @@ permissions:
 jobs:
   package:
     runs-on: windows-2022
+    timeout-minutes: 15
+    env:
+      VGAMEPAD_SKIP_VIGEMBUS_INSTALL: "true"
+      QT_QPA_PLATFORM: offscreen
     strategy:
       fail-fast: false
       matrix:
@@ -34,12 +38,14 @@ jobs:
           if exist tests\test_auto_output.py (
             python -m pytest tests/test_auto_output.py || exit /b 1
           )
-          python -m PyInstaller -y JoyCon2Link.spec || exit /b 1
+      - name: Bundle Windows app
+        run: python -m PyInstaller -y JoyCon2Link.spec
       - name: Check version and package
         run: |
           $v = "0.2.6.dev${{ matrix.preview }}"
           if ((Get-Item dist/UCL/UCL.exe).VersionInfo.ProductVersion -ne $v) { throw "Unexpected build" }
           if (!(Test-Path dist/UCL/_internal/native/jc2l_gamepads.dll)) { throw "Native input missing" }
+          if (!(Test-Path dist/UCL/_internal/vgamepad/win/vigem/client/x64/ViGEmClient.dll)) { throw "Virtual client missing" }
           Copy-Item PREVIEW-0.2.6.md,LICENSE,NOTICE dist/UCL/
           Copy-Item docs dist/UCL/docs -Recurse
           $file = "UCL-$v-Windows-x64.zip"
