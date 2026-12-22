@@ -81,6 +81,10 @@ class DevicesPage(QWidget):
         features = QHBoxLayout()
         features.addWidget(self.sdl)
         features.addWidget(compare)
+        from .roster import open_planner
+        planner = QPushButton("Plan players")
+        planner.clicked.connect(lambda: open_planner(self))
+        features.addWidget(planner)
         layout.addLayout(features)
         self.sdl_status = line("")
         layout.addWidget(self.sdl_status)
