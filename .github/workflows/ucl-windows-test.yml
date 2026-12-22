@@ -1,0 +1,74 @@
+name: UCL Windows public testing
+on:
+  push:
+    branches: [release/ucl-026-dev6-dev7]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - preview: 6
+            sha: df3c578660fe96b24609029a84cbed210139965c
+          - preview: 7
+            sha: f73d9b4cc079293e51983a966e43255fcea8ef6e
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Build native input and Windows bundle
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          call native\build.cmd || exit /b 1
+          cd /d "%GITHUB_WORKSPACE%"
+          python -m pip install ".[win,dev]" pyinstaller || exit /b 1
+          python -m pytest tests/test_checklists.py tests/test_emulator_edits.py tests/test_discovery.py || exit /b 1
+          if exist tests\test_auto_output.py python -m pytest tests/test_auto_output.py || exit /b 1
+          python -m PyInstaller -y JoyCon2Link.spec || exit /b 1
+      - name: Check version and package
+        run: |
+          $v = "0.2.6.dev${{ matrix.preview }}"
+          if ((Get-Item dist/UCL/UCL.exe).VersionInfo.ProductVersion -ne $v) { throw "Unexpected build" }
+          if (!(Test-Path dist/UCL/_internal/native/jc2l_gamepads.dll)) { throw "Native input missing" }
+          Copy-Item PREVIEW-0.2.6.md,LICENSE,NOTICE dist/UCL/
+          Copy-Item docs dist/UCL/docs -Recurse
+          $file = "UCL-$v-Windows-x64.zip"
+          Compress-Archive dist/UCL $file
+          "$((Get-FileHash $file).Hash)  $file" | Set-Content "$file.sha256" -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-${{ matrix.preview }}
+          path: UCL-*.zip*
+          if-no-files-found: error
+  prerelease:
+    needs: package
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Publish both prereleases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum --check *.sha256
+          publish() {
+            tag="v0.2.6.dev$1"
+            file="UCL-0.2.6.dev$1-Windows-x64.zip"
+            gh release create "$tag" "$file" "$file.sha256" --target "$2" --title "UCL 0.2.6 Preview $1" --prerelease --latest=false --notes "$3
+
+          Windows x64 public test. Exit other UCL or JoyCon2Link instances, extract to a separate folder and run UCL.exe. Settings may be shared. Use Tests > Build checks and include the build number in feedback. Hardware, reconnect and in-game behavior still need testing. Keep backups before editing emulator settings."
+          }
+          publish 6 df3c578660fe96b24609029a84cbed210139965c "Guided testing, local reports, reversible emulator configuration and experimental Eden and Eglantine mapping."
+          publish 7 f73d9b4cc079293e51983a966e43255fcea8ef6e "Adds opt-in Auto-switch output under Emulators. Choose Lichii Direct or manual virtual output automatically by emulator. Close all recognized emulators to restore your prior route. Set up virtual pads and DSU first. No automatic emulator file edits."
