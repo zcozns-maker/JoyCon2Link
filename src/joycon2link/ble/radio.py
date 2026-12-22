@@ -443,7 +443,8 @@ async def run_radio(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
         chosen.supervision_timeout = cfg.supervision_timeout_ms
         return chosen
 
-    prefs = preferences(cfg.interval_ms)
+    from joycon2link.performance import targets
+    hub.adapter_id = choice.device.id_text
 
     # On Windows WinUSB the dongle often drops the first HCI Reset reply after
     # a previous session closed (it alternates run to run). Reopen and retry.
@@ -701,6 +702,8 @@ async def run_radio(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
                                 if live.connected and live.address != address
                             )
                             interval = dual_interval(active, cfg.interval_ms, cfg.dual_interval_ms)
+                            rates = targets(cfg, choice.device.id_text, address, interval)
+                            interval = rates[0]
                             if interval != cfg.interval_ms:
                                 log.info(
                                     "reconnect %s %s: %g ms, another controller is already linked",
@@ -736,7 +739,7 @@ async def run_radio(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
                     hub.note(f"reconnect {model.label} {address}: link open")
                     log.info("reconnect %s %s: link open", model.label, address)
                     try:
-                        await run_link_session(_supervise_session(connection, address, model, first_report, token))
+                        await run_link_session(_supervise_session(connection, address, model, first_report, token, rates))
                         attempt = 0
                         used_fast_retry = False
                     except Exception:
@@ -906,18 +909,20 @@ async def run_radio(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
                 log.info(f"pairing {address}: failed, bond left alone: {exc}")
                 log.info("pairing %s failed: %s", address, exc)
 
-        async def _supervise_session(connection, address: str, model: Model, first_report, token) -> None:
+        async def _supervise_session(connection, address: str, model: Model, first_report, token, rates) -> None:
             loop = asyncio.get_running_loop()
             disconnected = loop.create_future()
 
             def on_drop(reason) -> None:
                 spacing.ended(token)
+                if reason == 8:
+                    hub.record_timeout(address)
                 log.info("%s: Bluetooth disconnect reason %s", address, reason)
                 if not disconnected.done():
                     disconnected.set_result(reason)
 
             connection.on(connection.EVENT_DISCONNECTION, on_drop)
-            session = asyncio.create_task(_session(connection, address, model, first_report, disconnected))
+            session = asyncio.create_task(_session(connection, address, model, first_report, disconnected, rates))
             try:
                 done, _ = await asyncio.wait(
                     {session, first_report, disconnected},
@@ -940,12 +945,12 @@ async def run_radio(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
                 session.cancel()
                 await asyncio.gather(session, return_exceptions=True)
 
-        async def _session(connection, address: str, model: Model, first_report, disconnected) -> None:
+        async def _session(connection, address: str, model: Model, first_report, disconnected, rates) -> None:
             interval_ms = None
             latency = None
             supervision = None
             try:
-                await asyncio.wait_for(_tune(connection), 4.0)
+                await asyncio.wait_for(_tune(connection, rates), 4.0)
                 params = connection.parameters
                 interval_ms = getattr(params, "connection_interval", None)
                 latency = getattr(params, "peripheral_latency", None)
@@ -1196,10 +1201,9 @@ async def run_radio(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
                     with_response=False,
                 )
 
-        async def _tune(connection) -> None:
-            targets = [cfg.interval_ms, *cfg.interval_fallbacks_ms]
+        async def _tune(connection, rates) -> None:
             last_error: Exception | None = None
-            for ms in targets:
+            for ms in rates:
                 if ms < 7.5:
                     hub.note(
                         f"not requesting {ms} ms; 7.5 ms is the Bluetooth minimum "

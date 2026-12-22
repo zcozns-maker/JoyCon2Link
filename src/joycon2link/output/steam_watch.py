@@ -28,6 +28,10 @@ def virtual_pad_allowed(direct_active: bool, mode: str, steam: bool) -> bool:
 
 
 def process_running(name: str) -> bool:
+    return bool(process_id(name))
+
+
+def process_id(name: str) -> int:
     """True when a process with this image name runs (Windows toolhelp)."""
     if sys.platform != "win32":
         return False
@@ -44,6 +48,8 @@ def process_running(name: str) -> bool:
 
         k32 = ctypes.WinDLL("kernel32", use_last_error=True)
         k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+        k32.Process32FirstW.argtypes = k32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Entry)]
+        k32.CloseHandle.argtypes = [wintypes.HANDLE]
         snap = k32.CreateToolhelp32Snapshot(0x2, 0)
         if not snap or snap == wintypes.HANDLE(-1).value:
             return False
@@ -54,7 +60,7 @@ def process_running(name: str) -> bool:
             target = name.lower()
             while ok:
                 if entry.szExeFile.lower() == target:
-                    return True
+                    return entry.th32ProcessID
                 ok = k32.Process32NextW(snap, ctypes.byref(entry))
         finally:
             k32.CloseHandle(snap)

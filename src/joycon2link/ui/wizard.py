@@ -79,7 +79,7 @@ class SetupWizard(QDialog):
             adapters = {}
         winrt = winrt_available()
         for key, label, detail, available in (
-            ("auto", "Auto (recommended)", "Try a supported dedicated adapter, then Windows Bluetooth.", True),
+            ("auto", "Universal • Auto (recommended)", "Try a supported dedicated adapter, then Windows Bluetooth.", True),
             ("winrt", "Windows Bluetooth (BLE)", "Use the receiver managed by Windows.", winrt),
             ("bumble", "Dedicated USB Bluetooth adapter",
              "Lower-latency option for compatible adapters. Requires WinUSB.",
@@ -422,5 +422,3 @@ def _guide(choice: str) -> str:
         + revert
         + f"\n\nViGEmBus (once): {VIGEM_URL}\nOptional HidHide: {HIDHIDE_URL}"
     )
-
-

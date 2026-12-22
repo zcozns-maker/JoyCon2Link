@@ -10,7 +10,7 @@ import sys
 import time
 from pathlib import Path
 
-from joycon2link import __version__
+from joycon2link import __version__, product_name
 from joycon2link.config import save_config
 from joycon2link.hub import Hub
 from joycon2link.input.mouse_mode import normalize_mouse_combo
@@ -180,6 +180,13 @@ class StickPad(QWidget):
 
 
 class ControllerCard(QFrame):
+    def _tune(self):
+        from joycon2link.ui.tuning import TuningDialog
+        if self._raw_info:
+            dialog = TuningDialog(self.hub, self._raw_info, self)
+            dialog.exec()
+            dialog.deleteLater()
+
     def __init__(self, hub: Hub, on_mode) -> None:
         super().__init__()
         self.hub = hub
@@ -200,6 +207,10 @@ class ControllerCard(QFrame):
         header.addStretch(1)
         self.link_button = QPushButton("Disconnect")
         self.link_button.clicked.connect(lambda: hub.release_link(self.address))
+        settings = QPushButton("Tune")
+        settings.setToolTip("Connection health, speed and gyro aiming")
+        settings.clicked.connect(self._tune)
+        header.addWidget(settings)
         header.addWidget(self.link_button)
         header.addWidget(self.state)
         layout.addLayout(header)
@@ -391,7 +402,8 @@ class ControllerCard(QFrame):
             extra = f"DSU slot {info['dsu_slot']}   {extra}"
         self.detail.setText(
             f"{gyro}   gap {float(info.get('max_gap_ms') or 0):.1f} ms   "
-            f"DLE {info.get('dle_tx_octets')}   {extra}"
+            f"P99 {float(info.get('p99_ms') or 0):.1f} ms   "
+            f"{info.get('timeouts', 0)} BLE timeouts   {extra}"
         )
         self._raw_info = info
         self.canvas.set_sample(info)
@@ -443,6 +455,13 @@ class ControllerCard(QFrame):
 
 
 class _Half(QWidget):
+    def _tune(self):
+        from joycon2link.ui.tuning import TuningDialog
+        if self._raw_info:
+            dialog = TuningDialog(self.hub, self._raw_info, self)
+            dialog.exec()
+            dialog.deleteLater()
+
     """One side of a dual-mode pair. The shared row lives on the parent card."""
 
     def __init__(self, hub) -> None:
@@ -492,7 +511,13 @@ class _Half(QWidget):
         layout.addWidget(self.raw_toggle, alignment=Qt.AlignmentFlag.AlignLeft)
         self.calibrate = QPushButton("Calibrate sticks")
         self.calibrate.clicked.connect(self._calibrate)
-        layout.addWidget(self.calibrate, alignment=Qt.AlignmentFlag.AlignLeft)
+        buttons = QHBoxLayout()
+        buttons.addWidget(self.calibrate)
+        tune = QPushButton("Tune")
+        tune.clicked.connect(self._tune)
+        buttons.addWidget(tune)
+        buttons.addStretch()
+        layout.addLayout(buttons)
         self._address = ""
         self.raw_label = QLabel("")
         self.raw_label.setObjectName("mutedmono")
@@ -691,6 +716,8 @@ class SettingsPage(QWidget):
                                  (hub.cfg.backend == "auto" and getattr(hub, "dedicated", False)))
         cfg = hub.cfg
         form = self.forms["General"]
+        from joycon2link.ui.privileges import privilege_settings
+        privilege_settings(form, hub, parent)
         self.virtual_mode = QComboBox()
         for label, value in (("Only while Steam is running (avoids double input in Lichii)", "auto"),
                              ("Always", "on"), ("Never", "off")):
@@ -1143,7 +1170,7 @@ class MainWindow(QMainWindow):
         self.stop_event = stop_event
         self._quitting = False
         self._cards: dict[str, ControllerCard] = {}
-        self.setWindowTitle(f"JC2L Stable {__version__}")
+        self.setWindowTitle(f"{product_name()}")
         self.setWindowIcon(_app_icon())
         self.resize(1100, 720)
         self.setMinimumSize(900, 600)
@@ -1166,7 +1193,7 @@ class MainWindow(QMainWindow):
 
         header = QHBoxLayout()
         titles = QVBoxLayout()
-        title = QLabel(f"JC2L Stable {__version__}")
+        title = QLabel(f"{product_name()}")
         title.setObjectName("title")
         subtitle = QLabel(
             "Independent project, not affiliated with Nintendo. "
@@ -1193,6 +1220,10 @@ class MainWindow(QMainWindow):
         emulator_button = QPushButton("Emulator setup")
         emulator_button.clicked.connect(self._open_emulator_help)
         buttons.addWidget(emulator_button)
+        receivers = QPushButton("Windows pads")
+        receivers.clicked.connect(self._show_receivers)
+        if sys.platform == "win32":
+            buttons.addWidget(receivers)
         buttons.addStretch(1)
         outer.addLayout(buttons)
 
@@ -1264,6 +1295,8 @@ class MainWindow(QMainWindow):
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._refresh)
         self._timer.start(1000)
+        from joycon2link.ui.privileges import monitor
+        monitor(self)
         self._frame_timer = QTimer(self)
         self._frame_timer.setInterval(16)
         self._frame_timer.timeout.connect(self._frame_tick)
@@ -1379,6 +1412,12 @@ class MainWindow(QMainWindow):
 
     def _open_emulator_help(self) -> None:
         EmulatorHelp(self.hub, self).exec()
+
+    def _show_receivers(self):
+        from joycon2link.ui.receiver import ReceiverDialog
+        dialog = ReceiverDialog(self.hub, self)
+        dialog.exec()
+        dialog.deleteLater()
 
     def _open_settings(self) -> None:
         self.tabs.setCurrentIndex(1)
@@ -1713,7 +1752,23 @@ class EmulatorHelp(QDialog):
         buttons.accepted.connect(self.accept)
         layout = QVBoxLayout(self)
         layout.addWidget(text)
+        target = QComboBox()
+        target.addItems(["Lichii", "Eglantine", "Eden"])
+        original = text.text()
+        def select_target(name):
+            is_lichii = name == "Lichii"
+            for widget in (direct_setup, self.lichii_path, browse, apply):
+                widget.setVisible(is_lichii)
+            text.setText(original if is_lichii else
+                f"{name} • Manual setup (experimental)\n\n"
+                "Turn off Lichii Direct in JC2L and use the virtual gamepad output. "
+                "In the emulator's Controls page select the virtual pad for each player. "
+                f"Enable the Cemuhook UDP motion provider at {host} and bind each motion slot. "
+                "Test tilt and reconnect before starting a game. Use only one input per pad. "
+                "This does not install a patch or edit your emulator settings.")
+        target.currentTextChanged.connect(select_target)
         layout.insertWidget(0, direct_setup)
+        layout.insertWidget(0, target)
         layout.addWidget(_row(self.lichii_path, browse))
         layout.addWidget(apply)
         layout.addWidget(buttons)

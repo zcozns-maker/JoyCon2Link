@@ -14,6 +14,9 @@ for icon in ("tick.svg", "down.svg", "joycon2link.svg"):
 datas.append((str(root / "firmware"), "firmware"))
 datas.append((str(root / "patches"), "patches"))
 binaries = []
+monitor = root / "native" / "jc2l_gamepads.dll"
+if monitor.is_file():
+    binaries.append((str(monitor), "native"))
 hiddenimports = []
 hiddenimports += collect_submodules('winrt')
 tmp_ret = collect_all('bumble')

@@ -21,6 +21,7 @@ class TimingStats:
     counter_mode: str
     counter_dropped: int
     counter_step: float
+    p99_ms: float = 0.0
 
 
 @dataclass
@@ -68,6 +69,7 @@ class TimingWindow:
             report_hz=hz,
             jitter_ms=(variance**0.5) * 1000.0,
             max_gap_ms=max(dts) * 1000.0,
+            p99_ms=sorted(dts)[(99 * len(dts) - 1) // 100] * 1000.0,
             samples=n,
             counter_mode=mode,
             counter_dropped=dropped,

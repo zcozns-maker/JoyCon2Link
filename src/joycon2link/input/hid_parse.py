@@ -90,9 +90,7 @@ def parse_hid(
     # ViGEm's Xbox 360 HID node does that, and parsing it as a DS4 is what
     # made each virtual pad spawn another one.
     if vendor == DS4_VID and product in DUALSENSE_PIDS:
-        sample = _parse_dualsense(data, deadzone)
-        if sample is not None:
-            return sample
+        return _parse_dualsense(data, deadzone)
     if vendor == DS4_VID and product in DS4_PIDS and _looks_like_ds4(data):
         sample = _parse_ds4(data, deadzone)
         if sample is not None:
@@ -152,9 +150,19 @@ def _looks_like_ds4(data: bytes) -> bool:
 
 
 def _parse_dualsense(data: bytes, deadzone: float) -> HidSample | None:
-    """USB report 0x01 sticks and face buttons. IMU offsets are not confirmed here."""
-
-    if not data or data[0] != 0x01 or len(data) < 11:
+    """Normalize the common DualSense body (USB 01 / enhanced BT 31)."""
+    if not data:
+        return None
+    if data[0] == 0x31:
+        if len(data) != 78:
+            return None
+        data = b"\x01" + data[2:65]
+    elif data[0] != 0x01:
+        return None
+    elif len(data) in (10, 11):
+        # Short Bluetooth compatibility mode uses the DS4 button layout.
+        return _parse_ds4(data, deadzone)
+    if len(data) < 11:
         return None
     lx, ly = _deadzone(_axis(data[1]), _axis(data[2], invert=True), deadzone)
     rx, ry = _deadzone(_axis(data[3]), _axis(data[4], invert=True), deadzone)
@@ -202,7 +210,12 @@ def _parse_dualsense(data: bytes, deadzone: float) -> HidSample | None:
     triggers = (0.0, 0.0)
     if len(data) > 6:
         triggers = (data[5] / 255.0, data[6] / 255.0)
-    return HidSample("ds4", "pro", int(buttons), (lx, ly), (rx, ry), None, None, triggers, ())
+    accel = gyro = None
+    if len(data) == 64:
+        # Nominal scale, prior to the hub's per-controller bias calibration.
+        gyro = apply_map(tuple(_i16(data, i) / 16.0 for i in (16, 18, 20)), DS4_GYRO_MAP)
+        accel = apply_map(tuple(_i16(data, i) / 8192.0 for i in (22, 24, 26)), DS4_ACCEL_MAP)
+    return HidSample("ds4", "pro", int(buttons), (lx, ly), (rx, ry), accel, gyro, triggers, ())
 
 
 def _parse_ds4(data: bytes, deadzone: float) -> HidSample | None:

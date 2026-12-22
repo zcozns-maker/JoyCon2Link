@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 import sys
+import os
+import tempfile
+import threading
+import re
+import json
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -42,6 +47,8 @@ def firmware_dir() -> Path | None:
 
 @dataclass
 class AppConfig:
+    speed_profiles: dict[str, str] = field(default_factory=dict)
+    steam_privilege: str = "ask"
     dongle_select: str = "auto"
     force_rtk: bool = True
     allow_denied: bool = False
@@ -199,6 +206,12 @@ def load_config(path: Path | None = None) -> AppConfig:
     if file_path is None or not file_path.is_file():
         return cfg
     data = tomllib.loads(file_path.read_text(encoding="utf-8"))
+    from joycon2link.performance import SPEEDS
+    cfg.speed_profiles = {k: v for k, v in data.get("speed_profiles", {}).items()
+                          if re.fullmatch(r"[a-f0-9]{64}", k) and isinstance(v, str) and v in SPEEDS}
+    preference = data.get("steam_privilege", "ask")
+    if preference in ("ask", "elevate", "keep"):
+        cfg.steam_privilege = preference
     dongle = data.get("dongle", {})
     link = data.get("link", {})
     output = data.get("output", {})
@@ -392,20 +405,21 @@ def _toml_str_list(values: tuple[str, ...] | list[str]) -> str:
 def dump_config(cfg: AppConfig) -> str:
     """Serialize the whole config. The window rewrites the file from this."""
 
+    speeds = "\n".join(f'{key} = "{value}"' for key, value in sorted(cfg.speed_profiles.items()))
     fallbacks = ", ".join(str(item) for item in cfg.interval_fallbacks_ms)
     mode_lines = "\n".join(
-        f'"{addr}" = "{mode}"' for addr, mode in sorted(cfg.modes.items())
+        f'{json.dumps(addr, ensure_ascii=False)} = "{mode}"' for addr, mode in sorted(cfg.modes.items())
     )
     known = "\n".join(f'  "{addr}",' for addr in cfg.known_addresses)
     remembered = "\n".join(
-        f'"{addr}" = "{model}"' for addr, model in sorted(cfg.remembered.items())
+        f'{json.dumps(addr, ensure_ascii=False)} = "{model}"' for addr, model in sorted(cfg.remembered.items())
     )
     mouse_on = "\n".join(
-        f'"{addr}" = {_toml_bool(enabled)}' for addr, enabled in sorted(cfg.mouse_enabled.items())
+        f'{json.dumps(addr, ensure_ascii=False)} = {_toml_bool(enabled)}' for addr, enabled in sorted(cfg.mouse_enabled.items())
     )
     hid_allow = ", ".join(f'"{vid:04x}:{pid:04x}"' for vid, pid in cfg.hid_allow)
     hid_cloak = "\n".join(
-        f'"{key}" = {_toml_bool(value)}' for key, value in sorted(cfg.hid_cloak.items())
+        f'{json.dumps(key, ensure_ascii=False)} = {_toml_bool(value)}' for key, value in sorted(cfg.hid_cloak.items())
     )
     from joycon2link.output.players import normalize_layout
 
@@ -421,7 +435,7 @@ def dump_config(cfg: AppConfig) -> str:
             for axis in ("x", "y")
         )
         stick_lines.append(
-            f'"{key}" = {{ deadzone = {zone}, left = [{left}], right = [{right}], {flags} }}'
+            f'{json.dumps(key, ensure_ascii=False)} = {{ deadzone = {zone}, left = [{left}], right = [{right}], {flags} }}'
         )
     stick_cal = "\n".join(stick_lines)
     profile_tables = "\n".join(
@@ -435,10 +449,10 @@ def dump_config(cfg: AppConfig) -> str:
         for name, table in sorted(cfg.profiles.items())
     )
     pairing_hosts = "\n".join(
-        f'"{addr}" = "{host}"' for addr, host in sorted(cfg.paired_hosts.items())
+        f'{json.dumps(addr, ensure_ascii=False)} = "{host}"' for addr, host in sorted(cfg.paired_hosts.items())
     )
     pairing_consoles = "\n".join(
-        f'"{addr}" = "{console}"' for addr, console in sorted(cfg.console_hosts.items())
+        f'{json.dumps(addr, ensure_ascii=False)} = "{console}"' for addr, console in sorted(cfg.console_hosts.items())
     )
     dual_motion = cfg.dual_motion if cfg.dual_motion in {"left", "right"} else "right"
     return f"""# JoyCon2Link. The window writes this file. Restart is only required for the DSU port and the dongle.
@@ -447,6 +461,11 @@ def dump_config(cfg: AppConfig) -> str:
 known = [
 {known}
 ]
+
+steam_privilege = "{cfg.steam_privilege}"
+
+[speed_profiles]
+{speeds}
 
 [dongle]
 select = "{cfg.dongle_select}"
@@ -612,9 +631,23 @@ direct_recal = {_toml_bool(cfg.direct_actions.get("recal", cfg.direct_local_shor
 """
 
 
+_save_lock = threading.RLock()
+
+
 def save_config(path: Path, cfg: AppConfig) -> None:
-    path.write_text(dump_config(cfg), encoding="utf-8")
-    cfg.config_path = path
+    # Pairing callbacks and UI actions may save concurrently. Never truncate a live config.
+    path = Path(path)
+    with _save_lock:
+        text = dump_config(cfg)
+        tomllib.loads(text)
+        tmp = tempfile.NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete=False)
+        try:
+            with tmp:
+                tmp.write(text)
+            os.replace(tmp.name, path)
+            cfg.config_path = path
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
 
 
 def mode_for(cfg: AppConfig, address: str) -> str:

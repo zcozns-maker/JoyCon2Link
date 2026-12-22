@@ -216,6 +216,10 @@ class Hub:
         self.generation = 0
         self.on_output = None
         self.log: deque[str] = deque(maxlen=14)
+        self.dedicated = False
+        self.adapter_id = ""
+        self.link_timeouts: dict[str, int] = {}
+        self.recent_timeouts = {}
         self.dongle_text = "dongle not open"
         self.dsu_text = "DSU off"
         self.banner = ""
@@ -226,6 +230,7 @@ class Hub:
         self.on_feedback_wake = None
         self.feedback_log: deque[tuple[str, object]] = deque(maxlen=40)
         self.mouse_sink = None
+        self.aim = {}
         self._captures: dict[str, tuple[object, float]] = {}
         self._pad_signature: tuple | None = None
         self._pad_reset = False
@@ -289,6 +294,8 @@ class Hub:
         return getattr(self.cfg, action + "_shortcut")
 
     def _mouse_active(self, live: LiveController) -> bool:
+        if live.address in self.aim:
+            return False
         if self.cfg.mouse_policy == "off":
             return False
         if live.auto_requested and self.cfg.mouse_policy == "automatic" and self.cfg.mouse_target == "game":
@@ -523,6 +530,7 @@ class Hub:
             live.last_activity = None
             live.connected = True
             live.source = source
+            live.timing = TimingWindow()
             live.interval_ms = interval_ms
             live.latency = latency
             live.supervision_ms = supervision_ms
@@ -578,7 +586,7 @@ class Hub:
                 self._usb_first_seen.pop(model, None)
             hold = self.on_usb_hold
             ble = [live.address for live in self.controllers.values()
-                   if live.model is model and live.connected and live.source in {"ble", "winrt"}]
+                   if live.model is model and live.connected and live.source in {"ble", "winrt", "bluez"}]
         if present and not was:
             hook = self.on_grip_enumerated
             if hook:
@@ -645,7 +653,7 @@ class Hub:
             usb_streaming = self.usb_active(model)
             usb_present = model in self._usb_first_seen
             ble = [live for live in self.controllers.values()
-                   if live.model is model and live.connected and live.source in {"ble", "winrt"}]
+                   if live.model is model and live.connected and live.source in {"ble", "winrt", "bluez"}]
             seated = any(live.grip_report_state is True for live in ble)
         return choose_transport(usb_present, usb_streaming, bool(ble), seated)
 
@@ -733,7 +741,7 @@ class Hub:
         deadline = self.clock() + RUMBLE_HOLD_S
         if level and addresses and self._rumble_logged.get(-1) != level:
             self._rumble_logged[-1] = level
-            log.info("pad rumble level %d -> %s", level, ", ".join(addresses) or "no hand")
+            log.debug("pad rumble level %d -> %s", level, ", ".join(addresses) or "no hand")
         for address in dict.fromkeys(addresses):
             with self._lock:
                 previous = self._rumble.get(address)
@@ -813,7 +821,7 @@ class Hub:
                     self._direct_rumble[address] = (0, 0, deadline)
         if self._direct_rumble_logged.get(side) != (high, low) and (high or low or side in self._direct_rumble_logged):
             self._direct_rumble_logged[side] = (high, low)
-            log.info("Direct rumble %s high=%d low=%d -> %s", model.label, high, low,
+            log.debug("Direct rumble %s high=%d low=%d -> %s", model.label, high, low,
                      ", ".join(addresses) or "no hand")
         for address in queue:
             self._feedback_one(address, "rumble", "direct")
@@ -1026,9 +1034,11 @@ class Hub:
             live.grip_report_state = None
             live.output_buttons = None
             live.last_left = live.last_right = (0.0, 0.0)
+            self.aim.pop(address, None)
             live.last_motion = live.wheel_motion = None
             live.raw_gyro_dps = live.wire_accel = None
             live.mouse_held.clear()
+            live.timing = TimingWindow()
             live.detail = reason
             if live.source == "usb":
                 self.controllers.pop(address, None)
@@ -1053,7 +1063,7 @@ class Hub:
                 # In both wireless captures these two status bits cleared
                 # when the controller was seated in the charging grip.
                 seated = (data[7] & 0xC0) == 0
-                if live.source in {"ble", "winrt"} and (self.usb_active(live.model)
+                if live.source in {"ble", "winrt", "bluez"} and (self.usb_active(live.model)
                                                         or (seated and self.usb_pending(live.model))):
                     log.info("%s: BLE report while the USB grip owns this hand; switching to USB",
                              live.model.label)
@@ -1162,7 +1172,8 @@ class Hub:
         self._decay_rumble()
         moment = self.clock()
         self._apply_recal_event(self._gesture_from_controllers(moment))
-        self._drive_mouse(address, report.mouse, moment)
+        if not self._aim_sample(address, host_time):
+            self._drive_mouse(address, report.mouse, moment)
         with self._lock:
             self._trace_zl(address, live.last_buttons, self._output_bits(live))
         self._publish(moment)
@@ -1208,6 +1219,37 @@ class Hub:
             log.info(
                 "trigger %s: ZL raw=%s output=%s", address, int(zl_raw), int(zl_out)
             )
+
+    def record_timeout(self, address):
+        with self._lock:
+            self.link_timeouts[address] = self.link_timeouts.get(address, 0) + 1
+            history = self.recent_timeouts.setdefault(address, deque(maxlen=3))
+            now = self.clock()
+            history.append(now)
+            if len(history) == 3 and now - history[0] < 120:
+                self.note(f"{address}: 3 Bluetooth timeouts within two minutes. "
+                          "Check adapter placement or try 11.25 ms under Tune.")
+                history.clear()
+
+    def set_aim(self, address, settings):
+        from joycon2link.input.gyro_aim import GyroAim
+        with self._lock:
+            if settings is None:
+                self.aim.pop(address, None)
+            else:
+                self.release_mouse_buttons(address)
+                self.aim.clear()
+                self.aim[address] = GyroAim(settings)
+
+    def _aim_sample(self, address, when):
+        with self._lock:
+            aim = self.aim.get(address)
+            live = self.controllers.get(address)
+            if aim is None or live is None or (aim.settings.target == "mouse" and self.mouse_sink is None):
+                return False
+            if live.last_motion is not None:
+                aim.update(when, live.last_motion, live.last_buttons, self.mouse_sink)
+            return True
 
     def _drive_mouse(self, address: str, sample, now: float) -> None:
         sink = self.mouse_sink
@@ -1540,6 +1582,14 @@ class Hub:
             devices: dict[str, PadState] = {}
             for _slot, address, state in solo_states:
                 devices[canonical_key(address)] = self._solo_hold_for(address).apply(state, now)
+            for addr, aim in self.aim.items():
+                if aim.stick is None:
+                    continue
+                pad = devices.get(canonical_key(addr))
+                if pad is None and self.combined_active:
+                    pad = self.pad
+                if pad is not None:
+                    pad.right_stick = aim.stick
             self._device_pads = devices
             self.samples = samples
             self._pad_reasons = {}
@@ -1691,6 +1741,8 @@ class Hub:
                     accel = apply_rotation(live.orient, accel)
                     gyro = apply_rotation(live.orient, gyro)
                 live.last_motion = MotionSample(accel_g=accel, pitch_dps=gyro[0], yaw_dps=gyro[1], roll_dps=gyro[2])
+        if motion is not None:
+            self._aim_sample(address, time.perf_counter() if host_time is None else host_time)
         moment = self.clock()
         self._apply_recal_event(self._gesture_from_controllers(moment))
         self._publish(moment)
@@ -1984,7 +2036,7 @@ class Hub:
                                             "Wireless grip" if live.grip_report_state else ""),
                         "address": live.address,
                         "connected": live.connected,
-                        "pc_link": live.source in {"ble", "winrt"},
+                        "pc_link": live.source in {"ble", "winrt", "bluez"},
                         "link_paused": live.address in self._paused_links,
                         "idle_sleeping": live.idle_sleeping,
                         "interval_ms": live.interval_ms,
@@ -1995,6 +2047,8 @@ class Hub:
                         "hz": stats.report_hz,
                         "jitter_ms": stats.jitter_ms,
                         "max_gap_ms": stats.max_gap_ms,
+                        "p99_ms": stats.p99_ms,
+                        "timeouts": self.link_timeouts.get(live.address, 0),
                         "counter_mode": stats.counter_mode,
                         "counter_dropped": stats.counter_dropped,
                         "gyro_ready": live.gyro.ready,

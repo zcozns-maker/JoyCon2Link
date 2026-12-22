@@ -30,7 +30,9 @@ def test_pages_and_checkmarks(app, monkeypatch):
     win = MainWindow(Hub(AppConfig()), threading.Event())
     from PySide6.QtWidgets import QLabel
     from joycon2link import __version__
-    assert win.windowTitle() == f"JC2L Stable {__version__}"
+    from joycon2link import product_name
+    assert product_name("0.2.5") == "JC2L Stable 0.2.5"
+    assert win.windowTitle() == product_name(__version__)
     assert any(label.text() == win.windowTitle() for label in win.findChildren(QLabel))
     assert [win.tabs.tabText(i) for i in range(4)] == ["Controllers", "Settings", "Reporting", "Help"]
     for i in (2, 3, 1, 0):

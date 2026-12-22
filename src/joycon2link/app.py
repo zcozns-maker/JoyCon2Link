@@ -168,9 +168,14 @@ async def _serve(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
     from joycon2link.input.grip_usb import GripWatcher
     grip_usb = GripWatcher(hub)
     hub.usb_rescan = grip_usb.rescan
-    grip_usb.start()
+    if sys.platform == "win32":
+        grip_usb.start()
 
     async def radio() -> None:
+        if sys.platform == "linux" and cfg.backend in {"auto", "winrt"}:
+            from joycon2link.ble.bluez import run_bluez
+            await run_bluez(cfg, hub, stop)
+            return
         if cfg.backend in {"auto", "bumble"}:
             from joycon2link.ble.radio import run_radio
 
@@ -219,7 +224,8 @@ async def _serve(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
         if feedback_box["transport"] is not None:
             feedback_box["transport"].close()  # type: ignore[attr-defined]
         hub.usb_rescan = None
-        grip_usb.stop()
+        if sys.platform == "win32":
+            grip_usb.stop()
         watcher.stop()
         stop.set()
         pump_task.cancel()
@@ -271,7 +277,24 @@ def run(argv: list[str] | None = None) -> int:
         del argv[index : index + 2]
     from pathlib import Path
 
+    if sys.platform == "linux":
+        import os
+        import fcntl
+        data_root = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config") / "joycon2link"
+        data_root.mkdir(parents=True, exist_ok=True)
+        config_path = config_path or data_root / "joycon2link.toml"
+        instance_lock = (data_root / "instance.lock").open("a")
+        try:
+            fcntl.flock(instance_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return 1
     cfg = load_config(Path(config_path) if config_path else None)
+    if sys.platform == "linux":
+        cfg.config_path = Path(config_path)
+        cfg.log_path = str(data_root / "joycon2link.log")
+        cfg.close_to_tray = cfg.minimize_to_tray = cfg.start_minimized = False
+        if not os.access("/dev/uinput", os.W_OK):
+            cfg.virtual = "none"
 
     # Arm the fault log before anything heavy is imported. A native crash in the
     # BLE/USB layer otherwise kills the process with the text log stopping
@@ -376,7 +399,7 @@ def run(argv: list[str] | None = None) -> int:
             stop,
             start_worker=start_worker,
             start_minimized="--minimized" in argv,
-            skip_setup="--skip-setup" in argv or "--console" in argv,
+            skip_setup=sys.platform == "linux" or "--skip-setup" in argv or "--console" in argv,
         )
     except Exception as exc:
         log.exception("window failed")

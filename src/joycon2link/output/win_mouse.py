@@ -56,9 +56,22 @@ class SendInputMouse:
         self.available = sys.platform == "win32"
         self.events: list[tuple] = []
 
+    def center(self) -> None:
+        if self.available:
+            user = ctypes.windll.user32
+            user.GetForegroundWindow.restype = wintypes.HWND
+            hwnd = wintypes.HWND(user.GetForegroundWindow())
+            rect = wintypes.RECT()
+            if hwnd and user.GetClientRect(hwnd, ctypes.byref(rect)):
+                point = wintypes.POINT(rect.right // 2, rect.bottom // 2)
+                if user.ClientToScreen(hwnd, ctypes.byref(point)):
+                    user.SetCursorPos(point.x, point.y)
+
     def move(self, dx: int, dy: int, *, target: str = "cursor") -> None:
         if dx == 0 and dy == 0:
             return
+        if len(self.events) >= 2048:
+            del self.events[:1024]
         self.events.append(("move", dx, dy, target))
         self._send(_MouseInput(dx, dy, 0, _MOVE, 0, None))
 

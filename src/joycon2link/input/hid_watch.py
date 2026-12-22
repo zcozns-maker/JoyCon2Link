@@ -103,7 +103,6 @@ class HidWatcher:
         """
 
         now = time.monotonic()
-        self._write = write
         present: dict[str, HidDevice] = {}
         for device in found:
             if device.vendor == 0x057E and device.product in (0x2066, 0x2067):
@@ -151,7 +150,7 @@ class HidWatcher:
                 if self.machine.devices[device.ident].phase == "online":
                     self._note_hid_drop(device.ident, now, "read ended")
                 continue
-            self._ingest(device, bytes(report))
+            self._ingest(device, bytes(report), write)
 
     def _note_hid_drop(self, ident: str, now: float, reason: str) -> None:
         self.machine.note_drop(ident, now)
@@ -195,12 +194,12 @@ class HidWatcher:
         self.machine.note_init(device.ident)
         self.hub.note(f"HID {device.product_name or device.ident} online")
 
-    def _ingest(self, device: HidDevice, report: bytes) -> None:
+    def _ingest(self, device: HidDevice, report: bytes, writer=None) -> None:
         if not report:
             return
         self._note_raw(device, report)
         self.hub.record_hid_bytes(device.ident, report)
-        self._maybe_switch_setup(device, report)
+        self._maybe_switch_setup(device, report, writer)
         sample = parse_hid(
             report,
             device.vendor,
@@ -266,10 +265,11 @@ class HidWatcher:
         gate.deadzone = max(gate.deadzone, self._deadzone_for(device.ident)) if gate.noise_logged else self._deadzone_for(device.ident)
         return gate
 
-    def _maybe_switch_setup(self, device: HidDevice, report: bytes) -> None:
+    def _maybe_switch_setup(self, device: HidDevice, report: bytes, writer=None) -> None:
         from joycon2link.input.switch_proto import descriptor_is_switch, is_switch_report, switch_setup_reports
 
-        if not report or not is_switch_report(report):
+        # Sony Bluetooth report 0x31 overlaps a Nintendo report ID.
+        if device.vendor == 0x054C or not report or not is_switch_report(report):
             return
         if report[0] not in (0x21, 0x3F) and not (
             report[0] in (0x30, 0x31, 0x32, 0x33) and (len(report) >= 49 or descriptor_is_switch(device.descriptor))
@@ -287,7 +287,6 @@ class HidWatcher:
         log.info("HID %s speaks the Switch report protocol; requesting 0x30 and stick calibration", device.ident)
         for payload in switch_setup_reports():
             self.writes.append((device.path, payload))
-            writer = getattr(self, "_write", None)
             if writer is not None:
                 try:
                     writer(device.path, payload)
@@ -378,6 +377,11 @@ class HidWatcher:
     def _supervise(self, hidmod) -> None:
         found: list[HidDevice] = []
         for info in hidmod.enumerate():
+            # A composite receiver may also advertise keyboard and mouse collections.
+            if info.get("usage_page") and info.get("usage") and (
+                info["usage_page"] != 1 or info["usage"] not in (4, 5)
+            ):
+                continue
             found.append(
                 HidDevice(
                     path=_path(info.get("path")),
@@ -471,8 +475,11 @@ class HidWatcher:
                     daemon=True,
                 ).start()
             self.machine.remember(device.ident)
-            self._write = lambda _path, payload: outgoing.put(payload)
-            self._open_and_init(device, self._write)
+            # A reader owns its own queue for the entire lifetime of its handle.
+            def enqueue(_path, payload):
+                outgoing.put(payload)
+
+            self._open_and_init(device, enqueue)
             while not stop.is_set() and not self._stop.is_set():
                 if writer is None:
                     _drain_nowait(reader, outgoing)
@@ -481,8 +488,8 @@ class HidWatcher:
                 except Exception:
                     log.info("HID read ended for %s", device.ident)
                     break
-                if report:
-                    self._ingest(device, report)
+                if report and not stop.is_set() and not self._stop.is_set():
+                    self._ingest(device, report, enqueue)
         except Exception as exc:
             log.info("HID reconnect %s: open failed: %s", device.ident, exc)
             self.hub.note(f"HID reconnect {device.ident}: open failed: {exc}")

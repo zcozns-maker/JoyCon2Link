@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
     QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
-from joycon2link import __version__
+from joycon2link import __version__, product_name
 from joycon2link.ble.dongles import ADAPTERS, TESTED_ID
 
 ISSUES = "https://github.com/zcozns-maker/JoyCon2Link/issues/new"
@@ -143,7 +143,7 @@ class ReportingPage(Page):
             self.status.setText("Add details and " + ("a short summary." if kind == KINDS[0] else "your adapter model."))
             return None
         mode = "Lichii Direct" if self.hub.direct is not None else "Manual"
-        body = f"JC2L Stable {__version__} | {mode} | Connection setting: {self.hub.cfg.backend}\n"
+        body = f"{product_name()} | {mode} | Connection setting: {self.hub.cfg.backend}\n"
         if adapter:
             body += f"Adapter: {adapter}\n"
         return f"[{kind}] {summary or adapter}", body + "\n" + details

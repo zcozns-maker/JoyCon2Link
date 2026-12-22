@@ -8,7 +8,7 @@ known = [
 [dongle]
 select = "2357:0604"
 force_rtk = true
-allow_denied = true
+allow_denied = false
 
 [link]
 interval_ms = 7.5
@@ -137,4 +137,3 @@ suppress_clicks = true
 
 
 [remembered]
-
