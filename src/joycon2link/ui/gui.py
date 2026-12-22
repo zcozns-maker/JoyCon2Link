@@ -385,7 +385,8 @@ class ControllerCard(QFrame):
         hz = float(info.get("hz") or 0.0)
         jitter = float(info.get("jitter_ms") or 0.0)
         self.interval.setText(f"interval {iv}")
-        self.rate.setText(f"{hz:5.1f} Hz   jitter {jitter:.2f} ms")
+        self.rate.setText("SDL3 • app sampling" if self.address.startswith("sdl:") else
+                          f"{hz:5.1f} Hz   jitter {jitter:.2f} ms")
         rate_name = "live" if hz >= 80 or not connected else "warn" if hz >= 40 else "bad"
         self.rate.setObjectName(rate_name)
         self.rate.style().unpolish(self.rate)
@@ -1185,6 +1186,11 @@ class MainWindow(QMainWindow):
         from joycon2link.ui.support import ReportingPage, HelpPage
         self.tabs.addTab(ReportingPage(hub), "Reporting")
         self.tabs.addTab(HelpPage(self._open_setup), "Help")
+        from joycon2link.ui.devices_page import DevicesPage
+        from joycon2link.input.sdl import attach_sdl
+        self.devices_page = DevicesPage(hub, self)
+        self.tabs.addTab(self.devices_page, "Devices")
+        attach_sdl(self)
         self.tabs.currentChanged.connect(self._tab_changed)
         self.setCentralWidget(self.tabs)
         outer = QVBoxLayout(root)
@@ -1209,7 +1215,7 @@ class MainWindow(QMainWindow):
         buttons = QHBoxLayout()
         self.pair_button = QPushButton("Pair controller")
         self.pair_button.setObjectName("primary")
-        self.pair_button.clicked.connect(self.hub.request_pair)
+        self.pair_button.clicked.connect(lambda: self.tabs.setCurrentWidget(self.devices_page))
         setup_button = QPushButton("Connection setup")
         setup_button.clicked.connect(self._open_setup)
         recal_button = QPushButton("Recalibrate")

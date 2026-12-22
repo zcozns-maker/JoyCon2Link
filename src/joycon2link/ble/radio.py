@@ -443,7 +443,7 @@ async def run_radio(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
         chosen.supervision_timeout = cfg.supervision_timeout_ms
         return chosen
 
-    from joycon2link.performance import targets
+    from joycon2link.devices import saved_host
     hub.adapter_id = choice.device.id_text
 
     # On Windows WinUSB the dongle often drops the first HCI Reset reply after
@@ -583,6 +583,10 @@ async def run_radio(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
                 console_host[address] = ":".join(
                     f"{byte:02X}" for byte in reversed(info.host_address)
                 )
+            advertised = console_host.get(address)
+            saved = saved_host(cfg, address)
+            if advertised and saved and advertised.lower() != saved.lower() and not hub.pairing_allowed(address):
+                return
             if cfg.known_addresses and address.lower() not in cfg.known_addresses:
                 return
             if cfg.require_sync and not info.sync_advertisement:
@@ -699,10 +703,10 @@ async def run_radio(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
                             active = sum(
                                 1
                                 for live in hub.controllers.values()
-                                if live.connected and live.address != address
+                                if live.connected and live.source == "ble" and live.address != address
                             )
                             interval = dual_interval(active, cfg.interval_ms, cfg.dual_interval_ms)
-                            rates = targets(cfg, choice.device.id_text, address, interval)
+                            rates = hub.connection_targets(address, interval)
                             interval = rates[0]
                             if interval != cfg.interval_ms:
                                 log.info(
@@ -863,7 +867,9 @@ async def run_radio(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
                 return None
 
             ours = pairing.display_address(host)
-            if console_host.get(address) == ours and cfg.paired_hosts.get(address) == ours:
+            if not hub.pairing_allowed(address):
+                return
+            if console_host.get(address) == ours and saved_host(cfg, address) == ours and not hub.pair_target:
                 hub.note(f"pairing {address}: already bonded to {ours}, nothing to write")
                 log.info(f"pairing {address}: already bonded to {ours}, nothing to write")
                 return
@@ -915,7 +921,9 @@ async def run_radio(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
 
             def on_drop(reason) -> None:
                 spacing.ended(token)
-                if reason == 8:
+                if (reason == 8 and not disconnected.done() and first_report.done()
+                        and not first_report.cancelled() and not hub.link_paused(address)
+                        and not hub.usb_blocks_ble(model)):
                     hub.record_timeout(address)
                 log.info("%s: Bluetooth disconnect reason %s", address, reason)
                 if not disconnected.done():
@@ -1022,7 +1030,7 @@ async def run_radio(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
                         hub.note(f"report parse failed: {exc}")
 
                 await asyncio.wait_for(peer.subscribe(input_char, on_input), 6.0)
-                if cfg.claim_pairing:
+                if cfg.claim_pairing and hub.pairing_allowed(address):
                     replies: list[bytes] = []
 
                     def on_reply(value: bytes) -> None:
@@ -1231,13 +1239,17 @@ async def run_radio(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
 
         from joycon2link.ble.address import guard_key, lookup_keys, remembered_peers
 
-        def spawn_remembered(only: Model | None = None) -> None:
+        def spawn_remembered(only: Model | None = None, selected=None) -> None:
             peers, skipped = remembered_peers(dict(cfg.remembered))
             if only is None:
                 for note in skipped:
                     hub.note(f"skipping remembered entry ({note})")
             known = {key for item in cfg.known_addresses for key in lookup_keys(item)}
             for mac, kind, model_name in peers:
+                if selected and guard_key(selected) != guard_key(mac):
+                    continue
+                if guard_key(mac) in cfg.ignored_devices:
+                    continue
                 if known and not known.intersection(lookup_keys(mac)):
                     continue
                 if guard_key(mac) in busy:
@@ -1270,6 +1282,7 @@ async def run_radio(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
             log.info("%s: wireless search after USB unplug", model.label)
             spawn_remembered(model)
 
+        hub.on_link_resume = lambda addr: loop.call_soon_threadsafe(spawn_remembered, None, addr)
         hub.on_wireless_search = lambda model: loop.call_soon_threadsafe(search_model, model)
         spawn_remembered()
         try:
@@ -1296,6 +1309,7 @@ async def run_radio(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
             hub.on_link_release = None
             hub.on_usb_hold = None
             hub.on_wireless_search = None
+            hub.on_link_resume = None
             pending = [*guards.values(), *claim_tasks]
             if pending:
                 _, remaining = await asyncio.wait(pending, timeout=2.2)

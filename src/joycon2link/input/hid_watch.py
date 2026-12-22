@@ -105,6 +105,8 @@ class HidWatcher:
         now = time.monotonic()
         present: dict[str, HidDevice] = {}
         for device in found:
+            if device.ident in self.cfg.ignored_devices:
+                continue
             if device.vendor == 0x057E and device.product in (0x2066, 0x2067):
                 continue  # GripWatcher owns USB Joy-Con 2, never send Switch 1 setup
             allowed, reason = admit_hid(
@@ -225,6 +227,9 @@ class HidWatcher:
                 yaw_dps=sample.gyro_dps[1],
                 roll_dps=sample.gyro_dps[2],
             )
+        from joycon2link.devices import remember_pad
+        if isinstance(self.hub, Hub):
+            remember_pad(self.hub, device.ident, device.product_name)
         self.hub.on_hid_sample(
             device.ident,
             model=model,
@@ -393,6 +398,8 @@ class HidWatcher:
             )
         present: dict[str, HidDevice] = {}
         for device in found:
+            if device.ident in self.cfg.ignored_devices:
+                continue
             if device.vendor == 0x057E and device.product in (0x2066, 0x2067):
                 continue  # GripWatcher owns USB Joy-Con 2, never send Switch 1 setup
             allowed, reason = admit_hid(

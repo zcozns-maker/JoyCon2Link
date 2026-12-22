@@ -224,6 +224,9 @@ class Hub:
         self.dsu_text = "DSU off"
         self.banner = ""
         self.pair_generation = 0
+        self.pair_until = 0.
+        self.pair_target = ""
+        self.adaptive_rates = {}
         self.gesture = RecalGesture()
         self.clock = time.monotonic
         self._outbox: dict[str, deque[tuple[str, object]]] = {}
@@ -262,11 +265,20 @@ class Hub:
         with self._lock:
             self.banner = text
 
-    def request_pair(self) -> None:
+    def pairing_allowed(self, address):
+        return (self.clock() < self.pair_until and
+                (guard_key(address) == self.pair_target if self.pair_target else
+                 not any(guard_key(k) == guard_key(address) for k in self.cfg.paired_hosts)))
+
+    def request_pair(self, address="") -> None:
         """Ask the operator to hold SYNC. The radio is already scanning."""
 
         with self._lock:
             self.pair_generation += 1
+            self.pair_target = guard_key(address) if address else ""
+            self.pair_until = self.clock() + 90.0
+            if address:
+                self.cfg.ignored_devices.discard(self.pair_target)
             self._idle_disconnected.clear()
         self.note("Pairing: hold SYNC on the Joy-Con until its LED starts searching.")
         self.set_banner("Hold SYNC on the Joy-Con until its LED starts searching.")
@@ -955,10 +967,10 @@ class Hub:
             return True
 
     def link_paused(self, address: str) -> bool:
-        """Reconnect is always allowed; this only reports a release in flight."""
+        """Block a release in flight or a forgotten controller."""
 
         with self._lock:
-            return address in self._paused_links
+            return address in self._paused_links or guard_key(address) in self.cfg.ignored_devices
 
     def release_link(self, address: str) -> None:
         """Card Disconnect and idle disconnect reset one session, never the bond."""
@@ -1220,6 +1232,17 @@ class Hub:
                 "trigger %s: ZL raw=%s output=%s", address, int(zl_raw), int(zl_out)
             )
 
+    def connection_targets(self, address, interval):
+        from joycon2link.performance import peer_key, targets
+        key = peer_key(self.adapter_id, address)
+        with self._lock:
+            options = targets(self.cfg, self.adapter_id, address, interval)
+            limit, expires = self.adaptive_rates.get(key, (0, 0))
+            if key in self.cfg.speed_profiles or self.clock() >= expires:
+                self.adaptive_rates.pop(key, None)
+                return options
+            return tuple(x for x in options if x >= limit) or options
+
     def record_timeout(self, address):
         with self._lock:
             self.link_timeouts[address] = self.link_timeouts.get(address, 0) + 1
@@ -1227,8 +1250,20 @@ class Hub:
             now = self.clock()
             history.append(now)
             if len(history) == 3 and now - history[0] < 120:
+                from joycon2link.performance import peer_key
+                key = peer_key(self.adapter_id, address)
+                current = self.controllers.get(address)
+                interval = getattr(current, "interval_ms", None) or self.cfg.interval_ms
+                alternatives = sorted(x for x in self.cfg.interval_fallbacks_ms if interval < x <= 30)
+                if (self.dedicated and self.adapter_id and key not in self.cfg.speed_profiles
+                        and alternatives and current and not current.idle_sleeping):
+                    step = alternatives[0]
+                    self.adaptive_rates[key] = (step, now + 600.)
+                    self.set_banner(f"Repeated Bluetooth timeouts. Auto will request {step:g} ms "
+                                    "on reconnect. See Tune for manual control.")
+                    log.warning("Adaptive link %s: %g ms after three timeouts", address, step)
                 self.note(f"{address}: 3 Bluetooth timeouts within two minutes. "
-                          "Check adapter placement or try 11.25 ms under Tune.")
+                          "Check adapter placement or compare 11.25 ms under Tune.")
                 history.clear()
 
     def set_aim(self, address, settings):
@@ -1749,6 +1784,8 @@ class Hub:
 
     def remember_device(self, address: str, model: Model) -> None:
         key = canonical_key(address)
+        if guard_key(address) in self.cfg.ignored_devices:
+            return
         if self.cfg.remembered.get(key) == model.value:
             return
         self.cfg.remembered[key] = model.value
@@ -1927,9 +1964,11 @@ class Hub:
     def remember_pairing(self, address: str, *, host: str, console: str | None) -> None:
         """Record that a Joy-Con now wakes for this PC, and which console it left."""
 
-        self.cfg.paired_hosts[address] = host
+        if guard_key(address) in self.cfg.ignored_devices:
+            return
+        self.cfg.paired_hosts[canonical_key(address)] = host
         if console:
-            self.cfg.console_hosts[address] = console
+            self.cfg.console_hosts[canonical_key(address)] = console
         if self.cfg.config_path is not None:
             save_config(self.cfg.config_path, self.cfg)
         self.note(f"{address} now paired to this PC ({host}); console was {console or 'unknown'}")

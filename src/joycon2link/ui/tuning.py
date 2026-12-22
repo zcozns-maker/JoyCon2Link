@@ -124,8 +124,15 @@ class TuningDialog(QDialog):
             return
         transport = snap.dongle if self.key else {"usb":"USB grip", "winrt":"Windows Bluetooth",
                                                  "hid":"Windows HID"}.get(self.source, self.source)
+        if self.address.startswith("sdl:"):
+            self.stats.setText("SDL3 • native connection. The hardware report rate is unknown.")
+            return
         interval = row.get("interval_ms")
         active = f" • negotiated {interval:g} ms" if interval else ""
+        if self.key and self.key in self.hub.adaptive_rates:
+            limit, until = self.hub.adaptive_rates[self.key]
+            if until > self.hub.clock():
+                active += f" • Auto fallback {limit:g} ms"
         self.stats.setText(f"{transport}{active}\n{row['hz']:.1f} Hz   •   jitter {row['jitter_ms']:.2f} ms\n"
                            f"P99 {row['p99_ms']:.1f} ms   •   max gap {row['max_gap_ms']:.1f} ms\n"
                            f"Bluetooth timeouts this session: {row['timeouts']}")
@@ -140,6 +147,7 @@ class TuningDialog(QDialog):
                 self.hub.cfg.speed_profiles.pop(self.key, None)
             else:
                 self.hub.cfg.speed_profiles[self.key] = mode
+            self.hub.adaptive_rates.pop(self.key, None)
             self.hub.save_config_now()
         settings = None
         if self.aim.isChecked():

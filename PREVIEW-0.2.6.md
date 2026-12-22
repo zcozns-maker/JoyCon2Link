@@ -1,13 +1,21 @@
-# JC2L Preview 0.2.6.dev1
+# JC2L Preview 0.2.6.dev2
 
 This is a side-by-side test build. Exit Stable from its tray menu before opening the preview. Only one instance can own the radio and UDP ports. Close the preview before returning to Stable. Keep each build in its own directory. No driver changes are required to run the Windows controller test.
+
+## Devices in Preview 2
+
+On first Windows launch the preview copies installed settings into %LOCALAPPDATA%\JoyCon2Link\profile\joycon2link.toml. Keep that profile for later previews. Check Devices before pairing again. A regular button should wake a remembered controller. Disconnect releases the session. Forget removes JC2L history and blocks automatic reuse until allowed again. It keeps OS pairing and calibration. Use Re-pair on a saved controller if its paired host changed.
+
+Pair controller opens Devices. Choose Pair Joy-Con 2 for a 90-second SYNC window, or Scan Windows Bluetooth for other devices. Confirm the selected device and any Windows prompt. A Windows-managed Bluetooth radio is required for the latter. Some controllers still require a compatible receiver.
+
+Optional SDL3 input uses a local 3.2+ SDL3.dll in _internal/native or the default Windows Steam installation. No SDL library ships in this archive. Test one additional mapped pad at a time. Check for duplicate input and turn SDL3 off if needed. Motion, LED and rumble depend on device support. Xbox and existing raw HID devices keep their current paths. A device without a serial may appear separately on another port.
 
 ## First session
 
 1. In Connection setup, select Universal • Auto. Existing HID pads can operate alongside the dedicated Joy-Con 2 radio. A dedicated adapter belongs to JC2L while in WinUSB mode. Use a separate Windows Bluetooth radio for Windows-paired pads.
 2. Test Joy-Con 2 by itself at 7.5 ms. Under Tune record the negotiated interval, incoming report frequency, jitter, P99 and maximum gap during movement. P99 means 99% of recent gaps are at or below that value. These are host report statistics, not end-to-end input delay. A sleeping or idle device can fall silent.
 3. Add one other controller. Check both cards, both sticks, motion and reconnect. Repeat in reverse order. Disconnect one controller while continuing to move the other.
-4. Tune saves speed requests per controller and dedicated adapter model. Reconnect to apply. Universal follows dongle defaults. Performance requests 7.5 ms. If repeated drops occur, compare 11.25 ms and 15 ms at the same distance and battery level. No automatic rate reduction occurs. Reset with Universal.
+4. Tune saves speed requests per controller and dedicated adapter model. Reconnect to apply. Universal follows dongle defaults. Performance requests 7.5 ms. If repeated drops occur, compare 11.25 ms and 15 ms at the same distance and battery level. In Universal, three active link timeouts within two minutes request the next slower available interval for ten minutes on subsequent reconnects. Manual settings override this. Reset with Universal.
 5. In Settings, review the Steam privilege status. An elevated Steam session can trigger a restart offer. Decline to stay at normal permissions. Windows still handles UAC.
 
 ## Third-party testing
@@ -25,6 +33,6 @@ On Windows x64, build native/build.cmd with Visual Studio C++ and the Windows SD
 ## Remaining work
 
 - Test overnight wake, receiver interference and repeated switches between USB and Bluetooth. Timeout diagnostics do not establish the cause of signal loss.
-- Test the selected hardware before marking adapter profiles verified. No universal performance guarantee, automatic downshift, SDL3 fallback or two-player independent pointer support yet.
+- Test the selected hardware before marking adapter profiles verified. Individual radio speeds and SDL mappings need hardware tests. Independent two-player pointer support remains planned.
 - Retain ViGEm on Windows for the preview. Investigate a separately signed Windows output backend with rumble, reconnect and virtual-device filtering before replacing it. Linux uinput is a separate implementation.
 - Native Eglantine and Eden integrations, extended multiplayer, multiple dedicated radios and Steam Deck packaging remain separate milestones.

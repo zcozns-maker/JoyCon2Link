@@ -1,0 +1,240 @@
+"""Optional SDL3 input for mapped pads outside the dedicated radio / raw HID path."""
+from __future__ import annotations
+
+import ctypes as c
+from ctypes.util import find_library
+from hashlib import sha256
+import logging
+import math
+import os
+from pathlib import Path
+import sys
+import time
+
+from joycon2link.config import resource_root
+from joycon2link.devices import remember_pad
+from joycon2link.input.hid_allow import admit_hid, is_virtual_instance
+from joycon2link.protocol.report import Button
+from joycon2link.protocol.ids import Model
+from joycon2link.protocol.motion import MotionSample
+
+log = logging.getLogger(__name__)
+FLAGS = 0x2000  # SDL_INIT_GAMEPAD
+KEYS = (Button.A, Button.B, Button.X, Button.Y, Button.MINUS, Button.HOME, Button.PLUS,
+        Button.STICK_L, Button.STICK_R, Button.L, Button.R, Button.UP, Button.DOWN,
+        Button.LEFT, Button.RIGHT, Button.CAPTURE, Button.GR, Button.GL)
+
+
+def eligible(cfg, vid, pid, path, name):
+    # A virtual Xbox pad is indistinguishable from some physical Xbox pads.
+    # Leave Xbox/IG collections native rather than re-emulating them.
+    if not path or not vid or vid == 0x045e or is_virtual_instance(path):
+        return False
+    if any(x in (name + " " + path).lower() for x in ("virtual", "vigem", "joycon2link", "uinput", "vxbox")):
+        return False
+    if (vid, pid) in ((0x054c, 0x05c4), (0x057e, 0x2066), (0x057e, 0x2067)):
+        return False
+    return not (cfg.hid_enable and admit_hid(vid, pid, path, extra=cfg.hid_allow)[0])
+
+
+def stick(x, y, dead):
+    x, y = x / 32768., -y / 32768.
+    return (0., 0.) if x*x + y*y < dead*dead else (x, y)
+
+
+def decode(pressed, axes, dead):
+    bits = 0
+    for i, mask in enumerate(KEYS):
+        if pressed[i]:
+            bits |= int(mask)
+    triggers = tuple(max(0., min(1., v / 32767.)) for v in axes[4:6])
+    if triggers[0] > .35:
+        bits |= int(Button.ZL)
+    if triggers[1] > .35:
+        bits |= int(Button.ZR)
+    return bits, stick(*axes[:2], dead), stick(*axes[2:4], dead), triggers
+
+
+def motion_sample(accel, gyro):
+    if not all(math.isfinite(v) for v in (*accel, *gyro)):
+        return None
+    return MotionSample(accel_g=tuple(-v / 9.80665 for v in accel),
+                        pitch_dps=math.degrees(gyro[0]), yaw_dps=math.degrees(gyro[1]),
+                        roll_dps=math.degrees(gyro[2]))
+
+
+def load_sdl():
+    if sys.platform == "win32":
+        # Use an installed runtime by absolute path, never search the current directory.
+        candidates = [resource_root() / "native" / "SDL3.dll",
+                      Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)")) / "Steam" / "SDL3.dll"]
+        path = next((p for p in candidates if p.is_absolute() and p.is_file()), None)
+    else:
+        path = find_library("SDL3")
+    if not path:
+        raise OSError("SDL3 runtime unavailable. Native inputs are still active.")
+    api = c.CDLL(str(path))
+    I, U, P, B, S = c.c_int, c.c_uint32, c.c_void_p, c.c_bool, c.c_char_p
+    def bind(name, result, *args):
+        fn = getattr(api, "SDL_" + name)
+        fn.argtypes = args
+        fn.restype = result
+        setattr(api, name, fn)
+    bind("PumpEvents", None)
+    bind("GetVersion", I)
+    if not 3002000 <= api.GetVersion() < 4000000:
+        raise OSError("Requires SDL 3.2 or later in the 3.x series")
+    bind("SetHint", B, S, S)
+    bind("InitSubSystem", B, U)
+    bind("QuitSubSystem", None, U)
+    bind("UpdateGamepads", None)
+    bind("SetGamepadEventsEnabled", None, B)
+    bind("SetJoystickEventsEnabled", None, B)
+    bind("GetGamepads", c.POINTER(U), c.POINTER(I))
+    bind("free", None, P)
+    bind("GetGamepadNameForID", S, U)
+    bind("GetGamepadPathForID", S, U)
+    bind("GetGamepadVendorForID", c.c_uint16, U)
+    bind("GetGamepadProductForID", c.c_uint16, U)
+    bind("IsJoystickVirtual", B, U)
+    bind("OpenGamepad", P, U)
+    bind("CloseGamepad", None, P)
+    bind("GetGamepadSerial", S, P)
+    bind("GamepadConnected", B, P)
+    bind("GetGamepadButton", B, P, I)
+    bind("GetGamepadAxis", c.c_int16, P, I)
+    bind("SetGamepadSensorEnabled", B, P, I, B)
+    bind("GetGamepadSensorData", B, P, I, c.POINTER(c.c_float), I)
+    bind("RumbleGamepad", B, P, c.c_uint16, c.c_uint16, U)
+    bind("SetGamepadLED", B, P, c.c_uint8, c.c_uint8, c.c_uint8)
+    return api
+
+
+def ids(api):
+    count = c.c_int()
+    items = api.GetGamepads(c.byref(count))
+    if not items:
+        return []
+    try:
+        return list(items[:count.value])
+    finally:
+        api.free(items)
+
+
+class SDLReader:
+    def __init__(self, hub):
+        self.hub = hub
+        self.pads = {}
+        self.api = None
+        self.next_scan = 0.
+
+    def open(self):
+        api = load_sdl()
+        api.SetHint(b"SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", b"1")
+        api.SetHint(b"SDL_JOYSTICK_HIDAPI_STEAM", b"1")
+        api.SetHint(b"SDL_JOYSTICK_HIDAPI_COMBINE_JOY_CONS", b"0")
+        if not api.InitSubSystem(FLAGS):
+            raise OSError("SDL gamepad initialization failed")
+        self.api = api
+        api.SetGamepadEventsEnabled(False)
+        api.SetJoystickEventsEnabled(False)
+
+    def drop(self, ident):
+        pad, key, *_ = self.pads.pop(ident)
+        self.api.CloseGamepad(pad)
+        self.hub.detach(key, "SDL disconnected")
+
+    def scan(self):
+        api, cfg = self.api, self.hub.cfg
+        present = set(ids(api))
+        for i, (_, key, vid, pid, path, name, _) in list(self.pads.items()):
+            if (i not in present or key in cfg.ignored_devices
+                    or not eligible(cfg, vid, pid, path, name)):
+                self.drop(i)
+        for i in present:
+            if i in self.pads or api.IsJoystickVirtual(i) or len(self.pads) >= 8:
+                continue
+            path = (api.GetGamepadPathForID(i) or b"").decode(errors="replace")
+            name = (api.GetGamepadNameForID(i) or b"Gamepad").decode(errors="replace")
+            vid, pid = api.GetGamepadVendorForID(i), api.GetGamepadProductForID(i)
+            if not eligible(cfg, vid, pid, path, name):
+                continue
+            pad = api.OpenGamepad(i)
+            if not pad:
+                continue
+            uid = api.GetGamepadSerial(pad) or path.lower().encode()
+            key = f"sdl:{vid:04x}:{pid:04x}:" + sha256(uid).hexdigest()[:24]
+            if key in cfg.ignored_devices or any(x[1] == key for x in self.pads.values()):
+                api.CloseGamepad(pad)
+                continue
+            imu = all(api.SetGamepadSensorEnabled(pad, sensor, True) for sensor in (1, 2))
+            self.pads[i] = pad, key, vid, pid, path, name, imu
+            remember_pad(self.hub, key, name)
+        self.hub.sdl_status = f"SDL3 ready • {len(self.pads)} additional pads. Raw HID and Xbox stay on their own paths."
+
+    def pump(self):
+        if not self.api:
+            self.open()
+        api = self.api
+        api.PumpEvents()
+        api.UpdateGamepads()
+        now = time.perf_counter()
+        if now >= self.next_scan:
+            self.next_scan = now + 1.
+            self.scan()
+        for i, (pad, key, vid, pid, path, name, imu) in list(self.pads.items()):
+            if not api.GamepadConnected(pad):
+                self.drop(i)
+                continue
+            bits, left, right, triggers = decode(
+                [api.GetGamepadButton(pad, j) for j in range(len(KEYS))],
+                [api.GetGamepadAxis(pad, j) for j in range(6)], self.hub.cfg.stick_deadzone)
+            sample = None
+            if imu:
+                a, g = (c.c_float * 3)(), (c.c_float * 3)()
+                if api.GetGamepadSensorData(pad, 1, a, 3) and api.GetGamepadSensorData(pad, 2, g, 3):
+                    sample = motion_sample(a, g)
+            self.hub.on_hid_sample(key, model=Model.PRO, kind="generic", buttons=bits,
+                left=left, right=right, motion=sample, battery_mv=None, path=path,
+                host_time=now, triggers=triggers, vendor=vid, product=pid, product_name=name,
+                motion_available=sample is not None)
+            for kind, value in self.hub.drain_feedback(key):
+                if kind == "rumble" and isinstance(value, int):
+                    intensity = min(255, max(0, value)) * 257
+                    api.RumbleGamepad(pad, intensity, intensity, 120)
+                elif kind == "led" and isinstance(value, int):
+                    api.SetGamepadLED(pad, 0, 100 if value else 0, 210 if value else 0)
+
+    def close(self):
+        if self.api:
+            for i in list(self.pads):
+                self.drop(i)
+            self.api.QuitSubSystem(FLAGS)
+            self.api = None
+
+
+def attach_sdl(window):
+    from PySide6.QtCore import QTimer, Qt
+    from PySide6.QtWidgets import QApplication
+    reader = SDLReader(window.hub)
+    timer = QTimer(window)
+    timer.setTimerType(Qt.PreciseTimer)
+    def update():
+        if not window.hub.cfg.sdl_enabled:
+            reader.close()
+            window.hub.sdl_status = ""
+            if timer.interval() != 500:
+                timer.setInterval(500)
+            return
+        try:
+            reader.pump()
+            if timer.interval() != 4:
+                timer.setInterval(4)
+        except Exception as exc:
+            reader.close()
+            window.hub.sdl_status = f"SDL3 unavailable • {exc}"
+            log.warning("SDL3 input disabled: %s", exc)
+            timer.setInterval(10000)
+    timer.timeout.connect(update)
+    timer.start(500)
+    QApplication.instance().aboutToQuit.connect(reader.close)

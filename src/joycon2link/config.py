@@ -47,6 +47,9 @@ def firmware_dir() -> Path | None:
 
 @dataclass
 class AppConfig:
+    known_pads: dict[str, str] = field(default_factory=dict)
+    ignored_devices: set[str] = field(default_factory=set)
+    sdl_enabled: bool = False
     speed_profiles: dict[str, str] = field(default_factory=dict)
     steam_privilege: str = "ask"
     dongle_select: str = "auto"
@@ -206,6 +209,9 @@ def load_config(path: Path | None = None) -> AppConfig:
     if file_path is None or not file_path.is_file():
         return cfg
     data = tomllib.loads(file_path.read_text(encoding="utf-8"))
+    cfg.known_pads = {k: v for k, v in data.get("known_pads", {}).items() if isinstance(v, str)}
+    cfg.ignored_devices = set(v for v in data.get("ignored_devices", []) if isinstance(v, str))
+    cfg.sdl_enabled = data.get("sdl_enabled") is True
     from joycon2link.performance import SPEEDS
     cfg.speed_profiles = {k: v for k, v in data.get("speed_profiles", {}).items()
                           if re.fullmatch(r"[a-f0-9]{64}", k) and isinstance(v, str) and v in SPEEDS}
@@ -405,6 +411,8 @@ def _toml_str_list(values: tuple[str, ...] | list[str]) -> str:
 def dump_config(cfg: AppConfig) -> str:
     """Serialize the whole config. The window rewrites the file from this."""
 
+    pads = "\n".join(f"{json.dumps(k, ensure_ascii=False)} = {json.dumps(v, ensure_ascii=False)}"
+                     for k,v in sorted(cfg.known_pads.items()))
     speeds = "\n".join(f'{key} = "{value}"' for key, value in sorted(cfg.speed_profiles.items()))
     fallbacks = ", ".join(str(item) for item in cfg.interval_fallbacks_ms)
     mode_lines = "\n".join(
@@ -463,6 +471,12 @@ known = [
 ]
 
 steam_privilege = "{cfg.steam_privilege}"
+
+sdl_enabled = {_toml_bool(cfg.sdl_enabled)}
+ignored_devices = {json.dumps(sorted(cfg.ignored_devices), ensure_ascii=False)}
+
+[known_pads]
+{pads}
 
 [speed_profiles]
 {speeds}

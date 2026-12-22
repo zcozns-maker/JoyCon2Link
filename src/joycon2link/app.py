@@ -277,8 +277,8 @@ def run(argv: list[str] | None = None) -> int:
         del argv[index : index + 2]
     from pathlib import Path
 
+    import os
     if sys.platform == "linux":
-        import os
         import fcntl
         data_root = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config") / "joycon2link"
         data_root.mkdir(parents=True, exist_ok=True)
@@ -288,7 +288,12 @@ def run(argv: list[str] | None = None) -> int:
             fcntl.flock(instance_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return 1
-    cfg = load_config(Path(config_path) if config_path else None)
+    if sys.platform == "win32" and not any(x in argv for x in ("--help", "-h", "--list-usb")):
+        from joycon2link.devices import windows_profile
+        from joycon2link.config import resource_root
+        cfg = windows_profile(Path(os.environ["LOCALAPPDATA"]), bundle_root(), resource_root(), config_path)
+    else:
+        cfg = load_config(Path(config_path) if config_path else None)
     if sys.platform == "linux":
         cfg.config_path = Path(config_path)
         cfg.log_path = str(data_root / "joycon2link.log")

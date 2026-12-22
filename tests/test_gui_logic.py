@@ -106,6 +106,11 @@ def test_window_builds_tray_menu():
     assert "Quit" in labels
     assert any("no controllers" in label for label in labels)
     window.pair_button.click()
+    assert window.tabs.currentWidget() is window.devices_page
+    assert hub.pair_generation == 0
+    from PySide6.QtWidgets import QPushButton
+    next(b for b in window.devices_page.findChildren(QPushButton)
+         if b.text() == "Pair Joy-Con 2").click()
     assert "SYNC" in hub.snapshot().notice
     window.shutdown()
     assert stop.is_set()

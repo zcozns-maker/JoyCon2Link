@@ -135,7 +135,12 @@ async def run_winrt_radio(cfg, hub, stop) -> None:
         if info is None and address not in known:
             return
         if info is not None:
+            from joycon2link.devices import saved_host
             host = info.host_address[::-1].hex(":").upper()
+            saved = saved_host(cfg, address)
+            if (saved and any(info.host_address) and saved.lower() != host.lower()
+                    and not hub.pairing_allowed(address) and address not in pending_claims):
+                return
             wanted = pending_claims.get(address)
             if wanted and host == wanted:
                 pending_claims.pop(address, None)
@@ -184,7 +189,7 @@ async def run_winrt_radio(cfg, hub, stop) -> None:
             hub.note(f"{model.label} session failed: {exc}")
             log.warning("winrt: %s session failed: %s", address, exc)
         finally:
-            if cfg.remembered.get(address) == model.value:
+            if cfg.remembered.get(address) == model.value and address not in cfg.ignored_devices:
                 known[address] = model
             sessions.pop(address, None)
             hub.take_link_release(address)
@@ -232,6 +237,10 @@ async def run_winrt_radio(cfg, hub, stop) -> None:
         start(numeric, address, model)
 
     def resume(address):
+        address = address.lower().split("/")[0]
+        for key, value in list(cfg.remembered.items()):
+            if key.split("/")[0] == address and value in {m.value for m in Model}:
+                known[address] = Model(value)
         model = known.get(address)
         if model and not stop.is_set():
             log.info("winrt: %s reconnect allowed; trying remembered address", address)
@@ -707,7 +716,7 @@ async def _claim_bond(device, input_char, command_char, address, model, cfg, hub
     `[pairing.host]` is written then, never on the strength of a write ack.
     """
 
-    if not cfg.claim_pairing:
+    if not cfg.claim_pairing or not hub.pairing_allowed(address):
         return
     from joycon2link.protocol import pairing
 
@@ -717,7 +726,8 @@ async def _claim_bond(device, input_char, command_char, address, model, cfg, hub
             log.info("pairing %s: no Windows adapter address; bond left alone", address)
             return
         ours = pairing.display_address(adapter)
-        if cfg.paired_hosts.get(address) == ours:
+        from joycon2link.devices import saved_host
+        if saved_host(cfg, address) == ours and not hub.pair_target:
             log.info("pairing %s: already bonded to %s, nothing to write", address, ours)
             return
         try:
