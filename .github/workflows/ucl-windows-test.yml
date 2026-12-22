@@ -31,7 +31,9 @@ jobs:
           cd /d "%GITHUB_WORKSPACE%"
           python -m pip install ".[win,dev]" pyinstaller || exit /b 1
           python -m pytest tests/test_checklists.py tests/test_emulator_edits.py tests/test_discovery.py || exit /b 1
-          if exist tests\test_auto_output.py python -m pytest tests/test_auto_output.py || exit /b 1
+          if exist tests\test_auto_output.py (
+            python -m pytest tests/test_auto_output.py || exit /b 1
+          )
           python -m PyInstaller -y JoyCon2Link.spec || exit /b 1
       - name: Check version and package
         run: |
@@ -41,7 +43,8 @@ jobs:
           Copy-Item PREVIEW-0.2.6.md,LICENSE,NOTICE dist/UCL/
           Copy-Item docs dist/UCL/docs -Recurse
           $file = "UCL-$v-Windows-x64.zip"
-          Compress-Archive dist/UCL $file
+          tar.exe -a -cf $file -C dist UCL
+          if ($LASTEXITCODE) { throw "Archive failed" }
           "$((Get-FileHash $file).Hash)  $file" | Set-Content "$file.sha256" -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
