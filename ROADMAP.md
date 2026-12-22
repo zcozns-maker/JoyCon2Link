@@ -2,11 +2,17 @@
 
 Universal should remember a controller once and let the player use it across games. The entries below are test targets. Only mark a feature verified for a specific emulator version, platform and controller after hands-on testing.
 
+## Preview 4 foundations
+
+- Phases 3 and 4 have bounded emulator discovery and one reversible editor for RetroArch device indices. Test on copies before adding other formats. Existing Direct setup is independent. See the [RetroArch input reference](https://github.com/libretro/RetroArch/blob/master/retroarch.cfg).
+- Phase 5 now has offline validation. Save the candidate JSON from tools/compare_reports.py, then run python tools/replay_controls.py candidates.json replay.json. The replay is a list of objects such as {"hex":"01","held":["green"]}. Test idle, every single button and simultaneous holds in a separate recording. Failures show missing and unexpected controls. This does not claim hardware compatibility.
+- Phase 6 has a four-player planning dialog isolated from live output and a Linux environment check. Run python3 tools/check_linux.py in the target environment. Check real pairing, permissions and uinput separately on Steam Deck and desktop Linux.
+
 ## Staged in Preview 3
 
 Available for testing on Windows. These modules can be reviewed or reverted separately against Preview 2 (9de0b1a).
 
-| Area | Local commit | Boundary |
+| Area | Local baseline commit | Boundary |
 |---|---|---|
 | Digital layouts | 6535162 | HID and SDL3 samples only. Empty maps leave input unchanged. Independent Qt settings. |
 | Generic reports | 4a7a5da | HID report decoding and third-party Switch setup detection. No new radio protocol. |

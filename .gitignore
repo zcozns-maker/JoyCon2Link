@@ -5,3 +5,11 @@ build*/
 dist*/
 *.log
 *.egg-info/
+native/*.dll
+native/*.obj
+native/*.exp
+native/*.lib
+hid-capture-*.txt
+test-*/
+Preview-*/
+*.jc2l-*.bak

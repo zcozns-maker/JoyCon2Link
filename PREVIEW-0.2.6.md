@@ -1,6 +1,15 @@
-# JC2L Preview 0.2.6.dev3
+# JC2L Preview 0.2.6.dev4
 
 This is a side-by-side test build. Exit Stable from its tray menu before opening the preview. Only one instance can own the radio and UDP ports. Close the preview before returning to Stable. Keep each build in its own directory. No driver changes are required to run the Windows controller test.
+
+## Preview 4
+
+Keep Preview 3 for comparison. All three recent previews use the same user profile. Run one build at a time.
+
+- Devices > Plan players simulates reservations. Assign both Joy-Con hands to one player before filling the remaining slots. Disconnect and wake a hand to see Waiting and Ready. Closing the dialog discards the simulation.
+- Emulator setup > All consoles and input checks > Find emulators in folder looks two levels below your chosen folder, up to 3,000 entries. Filename matches open guides only. No executable is started.
+- Select Multiple systems > RetroArch > RetroArch player ports. Close RetroArch first. Start with a disposable copy of retroarch.cfg, select indices you have verified in RetroArch and review the changes. Only explicit confirmation writes the file. Keep the adjacent .bak file to restore. If unrelated settings change after applying, automatic restore stops. Index numbering starts at zero. No device order is assumed.
+- The source archive includes tools/check_linux.py for read-only diagnostics and tools/replay_controls.py for offline button tests. Neither is required to run the Windows preview.
 
 ## Preview 3 test order
 
@@ -8,7 +17,7 @@ This is a side-by-side test build. Exit Stable from its tray menu before opening
 2. Open Devices > Compare controllers. Pick one connected controller and start. Hold each button briefly, move the sticks and triggers, then disconnect and wake it. Stop the run. Change one variable and repeat. The last two results stay in the window until closed. Copy results only if desired. Rolling statistics can include reports from before a run. SDL3 polling cannot measure hardware latency.
 3. For a raw HID or SDL3 pad, open Tune > Edit button layout. Try swapping A/B and X/Y, save, and reopen the app. Restore Original and save to reset. Layouts affect shortcuts too. Triggers stay independent. Dedicated Joy-Con radio and grip inputs continue using their own mappings. If Tune still has other pending edits, Cancel there does not undo a layout already saved.
 4. Compare the generic HID device to Preview 2. Look for centered sticks, positive up, released buttons and diagonal D-pad input. Record vendor/product and mode if a pad behaves differently. Avoid making simultaneous changes to the adapter or Steam settings.
-5. Open Emulator setup > All consoles and input checks. Choose system, emulator and player. Refresh after a device change. The guides only read current state. Check local DSU sends a version request on loopback when applicable. A reply confirms a local service is listening. Verify gyro separately in game. Existing Lichii install and Apply controls are separate and still write settings when used.
+5. Open Emulator setup > All consoles and input checks. Choose system, emulator and player. Refresh after a device change. The guides read current state. RetroArch edits require separate confirmation. Check local DSU sends a version request on loopback when applicable. A reply confirms a local service is listening. Verify gyro separately in game. Existing Lichii install and Apply controls are separate and still write settings when used.
 
 ## Device memory and pairing
 
