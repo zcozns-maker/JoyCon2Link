@@ -66,6 +66,11 @@ class HelpPage(Page):
         button = QPushButton("Connection setup")
         button.clicked.connect(setup)
         quick.addWidget(button, alignment=Qt.AlignmentFlag.AlignLeft)
+        mapping = self.card("Configure an emulator")
+        mapping.addWidget(label("Close the emulator and make a disposable settings copy first. In Emulators, "
+                                "choose your system and emulator, then Configure or restore. Eden and Eglantine "
+                                "start with motion only. Confirm the preview only if the file and players match. "
+                                "Restore uses the adjacent UCL backup and stops if later edits are detected."))
         play = self.card("Choose your controls")
         play.addWidget(label("Lichii Direct   Enable Direct in both apps, restart, then select the Direct device in Lichii. "
                              "Join or split there. For supported games, choose Game and Automatic in Settings > Mouse."))

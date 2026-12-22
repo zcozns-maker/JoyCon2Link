@@ -77,7 +77,9 @@ class ChecksPage(QWidget):
 
     def load_runs(self):
         self.key = self.version + "/" + self.suite.currentText()
-        self.cases = self.catalog[self.suite.currentText()]
+        self.cases = self.catalog[self.suite.currentText()] or (
+            ("missing", "Missing build checklist", "Report this build number in Reporting. Use New controller for the standard checks."),
+        )
         try:
             self.runs = json.loads(self.store.value(self.key, "{}"))
             if not isinstance(self.runs, dict) or not all(isinstance(r, dict) for r in self.runs.values()):
@@ -111,7 +113,8 @@ class ChecksPage(QWidget):
         self.update_progress()
         self.list.setCurrentRow(next((i for i,(key,_,_) in enumerate(self.cases)
                                       if self.value(key)[0] == "Pending"), 0))
-        self.store.setValue(self.key+"-last", self.run.currentText())
+        if self.run.currentText() != "First run" or self.store.contains(self.key+"-last"):
+            self.store.setValue(self.key+"-last", self.run.currentText())
 
     def value(self, key):
         value = self.data.get(key)

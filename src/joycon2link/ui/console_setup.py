@@ -13,7 +13,7 @@ class ConsoleSetup(QDialog):
         self.setWindowTitle("Console setup")
         box = QVBoxLayout(self)
         label = QLabel("Experimental guides. Check the output and test each feature in your emulator. "
-                       "Only a confirmed RetroArch edit writes settings.")
+                       "Review and confirm before editing. Start with a copy.")
         label.setWordWrap(True)
         box.addWidget(label)
         form = QFormLayout()
@@ -31,6 +31,9 @@ class ConsoleSetup(QDialog):
         self.ports.clicked.connect(self.edit_ports)
         tools.addWidget(find)
         tools.addWidget(self.ports)
+        self.mapping = QPushButton("Configure or restore")
+        self.mapping.clicked.connect(self.configure)
+        tools.addWidget(self.mapping)
         box.addLayout(tools)
         self.body = QPlainTextEdit()
         self.body.setReadOnly(True)
@@ -57,6 +60,12 @@ class ConsoleSetup(QDialog):
         self.emulator.currentIndexChanged.connect(self.update_plan)
         self.select()
         self.emulator.setCurrentText(initial)
+
+    def configure(self):
+        from .emulator_edits import MappingDialog
+        dialog = MappingDialog(self.hub, self.emulator.currentText(), self.player.currentIndex()+1, self)
+        dialog.exec()
+        dialog.deleteLater()
 
     def edit_ports(self):
         from .retro_ports import Ports
@@ -103,6 +112,8 @@ class ConsoleSetup(QDialog):
         target = PROFILES[self.system.currentIndex()]
         self.body.setPlainText(plan(target, self.emulator.currentText(), self.player.currentIndex()+1,
                                     self.hub.cfg, self.hub.snapshot().controllers))
+        from joycon2link.setup.emulator_edits import FILES
+        self.mapping.setVisible(self.emulator.currentText() in FILES)
         self.ports.setVisible(self.emulator.currentText() == "RetroArch")
         self.probe.setVisible(target.motion)
         self.probe.setEnabled(self.hub.cfg.dsu_enable)
