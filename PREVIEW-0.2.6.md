@@ -1,6 +1,21 @@
-# UCL (Universal Controller Link) Preview 0.2.6.dev5
+# UCL (Universal Controller Link) Preview 0.2.6.dev6
 
 This is a side-by-side test build. Exit Stable from its tray menu before opening the preview. Only one instance can own the radio and UDP ports. Close the preview before returning to Stable. Keep each build in its own directory. No driver changes are required to run the Windows controller test.
+
+## Preview 6
+
+Open **Tests > Build checks** for this version's guided checks. Choose New controller for a separate nine-step routine. Add a named run for each controller or connection. Notes are local. Never include private paths or emulator settings in public reports.
+
+In Emulators choose Configure or restore. Close the emulator first, use a disposable copy with the original filename, and review the player and action before confirming. Restore requires the unchanged edited file and its matching backup beside it. An emulator may rewrite the file on exit. Keep your own copy of the original for this situation.
+
+| Target | Supported operation |
+|---|---|
+| [Eglantine](docs/Eglantine.md) and [Eden](docs/Eden.md) | Existing qt-config.ini with matching Controls fields. Manual DSU motion only by default. Full current-grip replacement is optional. |
+| Dolphin | Retarget one existing GCPadNew.ini or WiimoteNew.ini device using WGInput, SDL or XInput. |
+| Cemu | Retarget a single XInput controller in controller0.xml or controller1.xml. |
+| PCSX2 | Retarget a single SDL or XInput source in Pad1 or Pad2 of PCSX2.ini. |
+
+These paths are experimental. A recognized filename alone does not confirm support. See [integration notes](docs/Emulator-integration.md).
 
 ## Preview 5
 

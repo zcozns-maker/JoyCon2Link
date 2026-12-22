@@ -2,7 +2,9 @@
 
 Universal should remember a controller once and let the player use it across games. The entries below are test targets. Only mark a feature verified for a specific emulator version, platform and controller after hands-on testing.
 
-## Preview 5 and subsequent work
+## Preview 6 and subsequent work
+
+Preview 6 stages reversible settings edits and versioned acceptance checklists. Prioritize [Eglantine](docs/Eglantine.md) and [Eden](docs/Eden.md), then reuse the [integration guide](docs/Emulator-integration.md) for the remaining targets. Require hardware and software test instructions with each preview. Stable users can opt in to controller testing.
 
 Preview 5 introduces the UCL name, eight navigation tabs, physical input labels before mapping, device-specific label overrides and coordinated input selection. See the [proposed Lichii changes](docs/Lichii-UCL.md). Keep the legacy namespace and profile paths for interoperability.
 
