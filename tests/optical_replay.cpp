@@ -1,16 +1,26 @@
-// Build with C++20 and the patched Lichii src directory on the include path.
+// Build with C++20 and the native or patched Lichii src directory on the include path.
 #include <cassert>
 #include <chrono>
 #include "common/joycon2link_optical.h"
 
 using namespace Common::JoyCon2LinkOptical;
 
+template <typename Packet>
+bool ReceiveRight(const Packet& packet) {
+    if constexpr (requires { Receive(packet, 2); }) {
+        Request(1);
+        return Receive(packet, 2);
+    } else {
+        return Receive(packet);
+    }
+}
+
 void Send(std::uint16_t x, bool contact, std::uint16_t y = 0) {
     std::array<std::uint8_t, 12> packet{
         'J', '2', 'L', 'M', 1, 1, static_cast<std::uint8_t>(contact), 0,
         static_cast<std::uint8_t>(x), static_cast<std::uint8_t>(x >> 8),
         static_cast<std::uint8_t>(y), static_cast<std::uint8_t>(y >> 8)};
-    const bool accepted = Receive(packet);
+    const bool accepted = ReceiveRight(packet);
     assert(accepted);
 }
 

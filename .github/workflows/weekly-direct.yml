@@ -42,21 +42,45 @@ jobs:
           ref: ${{ steps.upstream.outputs.sha }}
           path: upstream
           persist-credentials: false
-      - name: Check application, removal and optical motion
+      - name: Detect built-in Direct or check legacy patch and removal
         run: |
           set -euo pipefail
-          for patch in patches/Lichii-JoyCon2Link-Direct*.patch; do
-            if git -C upstream apply --check "../$patch" 2>/dev/null; then
-              echo "Compatible patch $patch" | tee -a "$GITHUB_STEP_SUMMARY"
-              git -C upstream apply "../$patch"
-              git -C upstream apply --reverse --check "../$patch"
-              g++-13 -std=c++20 -pthread -Iupstream/src tests/optical_replay.cpp -o replay
-              ./replay
-              exit 0
+          cd upstream
+          driver=src/input_common/drivers/joycon2link.cpp
+          optical=src/common/joycon2link_optical.h
+          if [[ -e "$driver" || -e "$optical" ]] || grep -qi joycon2link src/input_common/{main.cpp,CMakeLists.txt}; then
+            echo "Testing built-in Direct without patching" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            shopt -s nullglob
+            for patch in ../patches/Lichii-JoyCon2Link-Direct*.patch; do
+              if git apply --check "$patch"; then
+                git apply "$patch"
+                git apply --reverse --check "$patch"
+                echo "Testing legacy Direct via $patch (reverse check passed)" | tee -a "$GITHUB_STEP_SUMMARY"
+                break
+              fi
+            done
+            if [[ ! -f "$driver" ]]; then
+              echo "::error::No built-in Direct or applicable legacy patch"
+              exit 1
             fi
+          fi
+      - name: Verify Direct receiver and registration
+        run: |
+          set -euo pipefail
+          cd upstream
+          for file in src/input_common/drivers/joycon2link.{cpp,h} src/common/joycon2link_optical.h; do
+            test -s "$file" || { echo "::error::Missing Direct component $file"; exit 1; }
           done
-          echo "::error::No compatible Direct patch for this Lichii revision"
-          exit 1
+          grep -Eq '^[[:space:]]*drivers/joycon2link\.cpp' src/input_common/CMakeLists.txt ||
+            { echo "::error::Direct driver missing from build"; exit 1; }
+          grep -Eq '^[[:space:]]*RegisterEngine\([[:space:]]*"joycon2link"' src/input_common/main.cpp ||
+            { echo "::error::Direct engine registration missing"; exit 1; }
+      - name: Replay optical motion
+        run: |
+          set -euo pipefail
+          g++-13 -std=c++20 -pthread -Iupstream/src tests/optical_replay.cpp -o replay
+          ./replay
       - name: Install native dependencies
         run: |
           sudo apt-get update -qq
@@ -83,7 +107,8 @@ jobs:
           python3 - <<'PY'
           import json, subprocess, pathlib, shlex
           changed=set(subprocess.check_output(['git','diff','--name-only'], text=True).splitlines())
-          changed.add('src/input_common/drivers/joycon2link.cpp')
+          changed.update(['src/input_common/drivers/joycon2link.cpp', 'src/input_common/main.cpp',
+                          'src/lichii/configuration/configure_dialog.cpp'])
           sources={str(pathlib.Path(f).resolve()) for f in changed if f.endswith('.cpp')}
           import os, concurrent.futures
           root=pathlib.Path('build').resolve()
