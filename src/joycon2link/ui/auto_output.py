@@ -1,0 +1,86 @@
+"""One optional watcher on the main Emulators tab, independent of the selected guide."""
+import sys
+from PySide6.QtCore import QSettings, QTimer
+from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QHBoxLayout, QLabel
+from joycon2link.output.focus import foreground_exe
+from joycon2link.output.steam_watch import process_images
+from joycon2link.setup.auto_output import Session, detect
+from joycon2link.setup.discovery import NAMES
+
+
+class AutoOutput:
+    def __init__(self, page, box, storage=None):
+        self.page = page
+        self.session = Session(page.hub)
+        self.store = storage if storage is not None else QSettings("JoyCon2Link", "EmulatorOutput-v1")
+        self.enabled = QCheckBox("Auto-switch output")
+        self.enabled.setToolTip("Check running emulator names on this PC. No settings files are edited.")
+        self.policy = QComboBox()
+        self.status = QLabel()
+        self.status.setWordWrap(True)
+        row = QHBoxLayout()
+        row.addWidget(self.enabled)
+        row.addWidget(QLabel("Selected emulator"))
+        row.addWidget(self.policy, 1)
+        box.addLayout(row)
+        box.addWidget(self.status)
+        self.timer = QTimer(page)
+        self.timer.setInterval(1200)
+        self.timer.timeout.connect(self.poll)
+        page.emulator.currentTextChanged.connect(self.select)
+        self.policy.currentIndexChanged.connect(self.save)
+        self.select(page.emulator.currentText())
+        if sys.platform != "win32":
+            self.enabled.setEnabled(False)
+            self.policy.setEnabled(False)
+            self.status.setText("Automatic switching currently requires Windows.")
+            return
+        self.enabled.setChecked(self.store.value("enabled", False, type=bool))
+        self.enabled.toggled.connect(self.toggle)
+        if self.enabled.isChecked():
+            self.timer.start()
+            self.status.setText("Waiting for an emulator.")
+        else:
+            self.status.setText("Off. Your current output stays in use.")
+
+    def select(self, name):
+        self.policy.blockSignals(True)
+        self.policy.clear()
+        if name in NAMES:
+            self.policy.addItem("Automatic · " + ("Direct" if name == "Lichii" else "Universal"), "auto")
+            self.policy.addItem("Universal · manual output", "universal")
+            self.policy.addItem("Keep my original output", "keep")
+            self.policy.setCurrentIndex(max(0, self.policy.findData(self.store.value("apps/"+name, "auto"))))
+        else:
+            self.policy.addItem("Guide only")
+        self.policy.setEnabled(sys.platform == "win32" and name in NAMES)
+        self.policy.blockSignals(False)
+
+    def save(self):
+        name = self.page.emulator.currentText()
+        if name in NAMES:
+            self.store.setValue("apps/"+name, self.policy.currentData())
+
+    def toggle(self, on):
+        self.store.setValue("enabled", on)
+        if on:
+            self.timer.start()
+            self.status.setText("Waiting for an emulator.")
+        else:
+            self.timer.stop()
+            text, _ = self.session.update("", stop=True)
+            self.status.setText("Off. " + ("Could not restore. " + text if self.session.active else "Using your current output."))
+            self.page.update_plan()
+
+    def poll(self):
+        if QApplication.activeModalWidget() is not None:
+            return
+        target = detect(process_images(), foreground_exe(), self.session.active)
+        pref = self.store.value("apps/"+target, "auto") if target else "auto"
+        old = self.page.hub.direct
+        text, paused = self.session.update(target, pref)
+        if paused:
+            self.enabled.setChecked(False)
+        if self.page.hub.direct is not old:
+            self.page.update_plan()
+        self.status.setText(text)

@@ -3,13 +3,14 @@ from pathlib import Path
 import os
 
 NAMES = {
-    "Lichii": ("lichii",), "Eden": ("eden",), "Eglantine": ("eglantine",),
+    "Lichii": ("lichii",), "Eden": ("eden", "eden-qt"), "Eglantine": ("eglantine",),
     "Dolphin": ("dolphin", "dolphin-emu"), "Cemu": ("cemu",),
     "PCSX2": ("pcsx2", "pcsx2-qt", "pcsx2-qtx64-avx2", "pcsx2-qtx64-sse4"),
     "RetroArch": ("retroarch", "retroarch.cfg"), "DuckStation": ("duckstation-qt-x64-release", "duckstation-qt"),
     "RPCS3": ("rpcs3",), "Xenia Canary": ("xenia_canary",), "Xenia": ("xenia",),
     "PPSSPP": ("ppssppwindows64", "ppsspp", "ppssppqt"), "Azahar": ("azahar",),
     "Flycast": ("flycast",), "MAME": ("mame", "mame64"), "xemu": ("xemu",),
+    "melonDS": ("melonds",), "Ryujinx": ("ryujinx", "ryujinx.ava"),
 }
 
 

@@ -1,6 +1,14 @@
-# UCL (Universal Controller Link) Preview 0.2.6.dev6
+# UCL (Universal Controller Link) Preview 0.2.6.dev7
 
 This is a side-by-side test build. Exit Stable from its tray menu before opening the preview. Only one instance can own the radio and UDP ports. Close the preview before returning to Stable. Keep each build in its own directory. No driver changes are required to run the Windows controller test.
+
+## Preview 7
+
+Windows only. In Emulators enable **Auto-switch output**. UCL checks recognized process names locally every 1.2 seconds. Two matching samples switch the live output. With multiple emulators, focus the one to use. Switching to your desktop keeps the last route. Exit all recognized emulators or disable the switch to restore the original output.
+
+Choose each emulator in its guide to save a rule. Automatic selects Lichii Direct for Lichii and Manual for other recognized apps. Universal selects Manual. Keep my original output uses the initial route. Virtual pads and DSU must already be configured. No emulator files, radio speeds or saved grip layouts are changed automatically. A process match cannot verify emulator compatibility. Eden and Eglantine still use experimental Manual setup.
+
+Use Tests > Build checks for steps. Hardware, game input, timing and reconnect still need physical testing. Report the exact build, emulator, route, controller and connection. Remove personal details before sharing.
 
 ## Preview 6
 

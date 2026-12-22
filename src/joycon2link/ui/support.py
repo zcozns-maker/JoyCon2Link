@@ -67,6 +67,10 @@ class HelpPage(Page):
         button.clicked.connect(setup)
         quick.addWidget(button, alignment=Qt.AlignmentFlag.AlignLeft)
         mapping = self.card("Configure an emulator")
+        mapping.addWidget(label("Windows - In Emulators, turn on Auto-switch output to follow recognized running apps. "
+                                "Choose the rule for each emulator in its guide. Automatic uses Direct for Lichii and "
+                                "Manual for others. Set up virtual pads and DSU first. Focus one emulator if several "
+                                "are open. Close all recognized emulators to restore your previous output."))
         mapping.addWidget(label("Close the emulator and make a disposable settings copy first. In Emulators, "
                                 "choose your system and emulator, then Configure or restore. Eden and Eglantine "
                                 "start with motion only. Confirm the preview only if the file and players match. "

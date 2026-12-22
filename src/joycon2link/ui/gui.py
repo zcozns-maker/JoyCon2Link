@@ -1214,7 +1214,7 @@ class MainWindow(QMainWindow):
         from .console_setup import ConsoleSetup
         from .pad_trial import PadTrial
         self.tabs.addTab(Profiles(hub), "Profiles")
-        for dialog, name in ((ConsoleSetup(hub, "Lichii", self), "Emulators"),
+        for dialog, name in ((ConsoleSetup(hub, "Lichii", self, watch=True), "Emulators"),
                              (PadTrial(hub, self), "Performance")):
             dialog.setWindowFlags(Qt.WindowType.Widget)
             self.tabs.addTab(dialog, name)

@@ -6,7 +6,7 @@ from joycon2link.diag.dsu_check import LocalCheck
 
 
 class ConsoleSetup(QDialog):
-    def __init__(self, hub, initial, parent=None):
+    def __init__(self, hub, initial, parent=None, *, watch=False):
         super().__init__(parent)
         self.hub, self.check = hub, None
         self.resize(580, 520)
@@ -24,6 +24,9 @@ class ConsoleSetup(QDialog):
         form.addRow("Emulator", self.emulator)
         form.addRow("Test", self.player)
         box.addLayout(form)
+        if watch:
+            from .auto_output import AutoOutput
+            self.auto_output = AutoOutput(self, box)
         tools = QHBoxLayout()
         find = QPushButton("Find emulators in folder")
         find.clicked.connect(self.find_apps)
@@ -104,14 +107,19 @@ class ConsoleSetup(QDialog):
         self.emulator.clear()
         self.emulator.addItems(PROFILES[self.system.currentIndex()].apps)
         self.emulator.blockSignals(False)
+        if hasattr(self, 'auto_output'):
+            self.auto_output.select(self.emulator.currentText())
         self.update_plan()
 
     def update_plan(self):
         self.stop_check()
         self.status.clear()
+        from copy import copy
+        cfg = copy(self.hub.cfg)
+        cfg.lichii_direct = self.hub.direct is not None
         target = PROFILES[self.system.currentIndex()]
         self.body.setPlainText(plan(target, self.emulator.currentText(), self.player.currentIndex()+1,
-                                    self.hub.cfg, self.hub.snapshot().controllers))
+                                    cfg, self.hub.snapshot().controllers))
         from joycon2link.setup.emulator_edits import FILES
         self.mapping.setVisible(self.emulator.currentText() in FILES)
         self.ports.setVisible(self.emulator.currentText() == "RetroArch")

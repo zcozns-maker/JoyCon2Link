@@ -32,9 +32,13 @@ def process_running(name: str) -> bool:
 
 
 def process_id(name: str) -> int:
-    """True when a process with this image name runs (Windows toolhelp)."""
+    return next((pid for pid, image in (process_images() or ()) if image.casefold() == name.casefold()), 0)
+
+
+def process_images():
+    """One Windows snapshot. None means unknown, never infer exit from a failed read."""
     if sys.platform != "win32":
-        return False
+        return None
     try:
         import ctypes
         from ctypes import wintypes
@@ -52,21 +56,22 @@ def process_id(name: str) -> int:
         k32.CloseHandle.argtypes = [wintypes.HANDLE]
         snap = k32.CreateToolhelp32Snapshot(0x2, 0)
         if not snap or snap == wintypes.HANDLE(-1).value:
-            return False
+            return None
         try:
             entry = Entry()
             entry.dwSize = ctypes.sizeof(Entry)
             ok = k32.Process32FirstW(snap, ctypes.byref(entry))
-            target = name.lower()
+            images = []
             while ok:
-                if entry.szExeFile.lower() == target:
-                    return entry.th32ProcessID
+                images.append((entry.th32ProcessID, entry.szExeFile))
                 ok = k32.Process32NextW(snap, ctypes.byref(entry))
+            if ctypes.get_last_error() == 18 and images:  # ERROR_NO_MORE_FILES
+                return images
         finally:
             k32.CloseHandle(snap)
     except Exception:
         log.debug("process scan failed", exc_info=True)
-    return False
+    return None
 
 
 def steam_running() -> bool:

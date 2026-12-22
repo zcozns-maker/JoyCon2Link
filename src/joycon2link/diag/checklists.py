@@ -37,6 +37,14 @@ BUILDS = {
 }
 
 
+BUILDS["0.2.6.dev7"] = (
+    ("auto", "Software - automatic output", "On Windows note the current output on Home. Close all emulators. Turn on Auto-switch output in Emulators. Launch Lichii with Automatic selected. Wait up to four seconds for Direct. Close Lichii and verify Home returns to the original output. Repeat with Eden or Eglantine and expect Manual. No controller needed."),
+    ("focus", "Software - two emulators", "Open Lichii and Eden. Focus each for four seconds. Check the active name and output under Emulators. Alt-Tab to another app. The last route should stay active. Close both and verify the original output returns."),
+    ("policy", "Software - per-app preference", "Select Lichii in Emulators and choose Universal. Reopen UCL, verify the saved rule, then launch Lichii. Expect Manual. Turn off Auto-switch while Lichii is open. Check the original output returns. Reset the rule to Automatic."),
+    ("report", "Software - local reporting", "In Tests choose New run and name it Scratch. Set one status to Pass and type demo in notes. Click Copy results and paste into a blank text editor. Check the version, run name, case titles, statuses and demo. Nothing should post online. Reset Scratch only and verify the other runs are unchanged."),
+) + tuple(case for case in BUILDS["0.2.6.dev6"] if case[0] != "report")
+
+
 def suites(version=__version__):
     result = {}
     if preview(version):

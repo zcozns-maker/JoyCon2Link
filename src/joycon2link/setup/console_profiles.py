@@ -15,7 +15,7 @@ def profile(system, apps, checks, motion=False):
 
 
 PROFILES = (
-    profile("Switch / Switch 2", "Lichii|Eden|Eglantine", "Verify join and split, tilt per hand, grip buttons and rumble.", True),
+    profile("Switch / Switch 2", "Lichii|Eden|Eglantine|Ryujinx", "Verify join and split, tilt per hand, grip buttons and rumble.", True),
     profile("GameCube", "Dolphin", "Test both analog trigger travel and the separate digital click."),
     profile("Wii", "Dolphin", "Test Wii Remote pointing, recenter, shake and Nunchuk movement.", True),
     profile("Wii U", "Cemu", "Check GamePad tilt separately from Pro buttons and screen switching.", True),
