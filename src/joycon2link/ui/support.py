@@ -54,6 +54,11 @@ class Page(QScrollArea):
 class HelpPage(Page):
     def __init__(self, setup):
         super().__init__("Quick help", "Start with Auto. You can change connections later.")
+        testing = self.card("Test a controller")
+        testing.addWidget(label("Previews always show Tests with checks for that build. On stable, enable "
+                                "Settings > General > Show Tests tab. Choose New controller and New run "
+                                "for each pad. Mark Pass, Fail or Skip and add notes. Results stay local. "
+                                "Use Copy results and review them before sharing through Reporting."))
         quick = self.card("Connect and play")
         quick.addWidget(label("1. Open Connection setup and choose Auto or Windows Bluetooth.\n"
                               "2. Hold SYNC until the lights move. Check each controller card for input.\n"
@@ -64,7 +69,7 @@ class HelpPage(Page):
         play = self.card("Choose your controls")
         play.addWidget(label("Lichii Direct   Enable Direct in both apps, restart, then select the Direct device in Lichii. "
                              "Join or split there. For supported games, choose Game and Automatic in Settings > Mouse."))
-        play.addWidget(label("Manual   Choose your grip in Controllers. Use Emulator setup for virtual gamepads and DSU motion."))
+        play.addWidget(label("Manual   Choose your grip in Home. Use Emulator setup for virtual gamepads and DSU motion."))
         recover = self.card("Missing a controller?")
         recover.addWidget(label("Check charge. Press a button, then try Pair and hold SYNC. "
                                 "If a card is stuck, use Disconnect on that card and wake it again. "

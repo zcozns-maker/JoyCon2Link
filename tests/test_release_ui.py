@@ -35,8 +35,8 @@ def test_pages_and_checkmarks(app, monkeypatch):
     assert win.windowTitle() == product_name(__version__)
     assert any(label.text() == win.windowTitle() for label in win.findChildren(QLabel))
     assert [win.tabs.tabText(i) for i in range(win.tabs.count())] == [
-        "Home", "Devices", "Profiles", "Emulators", "Performance", "Settings", "Reporting", "Help"]
-    for i in (2, 3, 4, 5, 6, 7, 1, 0):
+        "Home", "Devices", "Profiles", "Emulators", "Performance", "Settings", "Tests", "Reporting", "Help"]
+    for i in (2, 3, 4, 5, 6, 7, 8, 1, 0):
         win.tabs.setCurrentIndex(i)
         win.grab()
     box = QCheckBox("Test")

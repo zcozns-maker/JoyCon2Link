@@ -731,6 +731,15 @@ class SettingsPage(QWidget):
                                  (hub.cfg.backend == "auto" and getattr(hub, "dedicated", False)))
         cfg = hub.cfg
         form = self.forms["General"]
+        from joycon2link.diag.checklists import preview
+        from joycon2link import __version__
+        from .test_center import visible
+        self.show_tests = QCheckBox("Show Tests tab" + (" (always on in previews)" if preview(__version__) else ""))
+        self.show_tests.setChecked(visible())
+        self.show_tests.setEnabled(not preview(__version__))
+        if hasattr(parent, "set_tests_enabled"):
+            self.show_tests.toggled.connect(parent.set_tests_enabled)
+        form.addRow(self.show_tests)
         from joycon2link.ui.privileges import privilege_settings
         privilege_settings(form, hub, parent)
         self.virtual_mode = QComboBox()
@@ -1210,6 +1219,10 @@ class MainWindow(QMainWindow):
             dialog.setWindowFlags(Qt.WindowType.Widget)
             self.tabs.addTab(dialog, name)
         self.tabs.addTab(self.settings_host, "Settings")
+        from .test_center import ChecksPage, visible
+        self.checks = ChecksPage(hub)
+        self.tests_index = self.tabs.addTab(self.checks, "Tests")
+        self.tabs.setTabVisible(self.tests_index, visible())
         self.tabs.addTab(ReportingPage(hub), "Reporting")
         self.tabs.addTab(HelpPage(self._open_setup), "Help")
         from .layout_editor import attach_layouts
@@ -1448,6 +1461,14 @@ class MainWindow(QMainWindow):
         dialog = ReceiverDialog(self.hub, self)
         dialog.exec()
         dialog.deleteLater()
+
+    def set_tests_enabled(self, enabled):
+        from .test_center import settings, visible
+        from joycon2link.diag.checklists import preview
+        from joycon2link import __version__
+        if not preview(__version__):
+            settings().setValue("enabled", bool(enabled))
+        self.tabs.setTabVisible(self.tests_index, visible())
 
     def _open_settings(self) -> None:
         self.tabs.setCurrentWidget(self.settings_host)
