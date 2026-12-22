@@ -1,6 +1,16 @@
-# JC2L Preview 0.2.6.dev4
+# UCL (Universal Controller Link) Preview 0.2.6.dev5
 
 This is a side-by-side test build. Exit Stable from its tray menu before opening the preview. Only one instance can own the radio and UDP ports. Close the preview before returning to Stable. Keep each build in its own directory. No driver changes are required to run the Windows controller test.
+
+## Preview 5
+
+Run UCL.exe. Keep the previous builds for comparison. UCL reads the same profile and settings as the recent JC2L previews. The historical notes below refer to controls by their previous names.
+
+1. Check Home and Profiles. On each controller press the four face buttons, D-pad, shoulders, triggers, stick clicks and system buttons. Move each stick up and right. Confirm the physical name matches the control.
+2. Try a mapping swap on a supported HID or SDL3 device. Verify the input legend stays physical while the game action changes. Restore Original afterwards.
+3. If a third-party pad uses different markings, pick a label family or hold one button and use Rename held button. Check persistence after restart. Reset names leaves output mapping intact.
+4. Test one pad over each available transport. Check the detected route and verify that one physical press produces one game action. Test reconnect, grip handoff and simultaneous wake.
+5. Check Emulators and Performance. Lichii controls its own labels and requires its own update for the proposed display changes. No emulator files are modified by launching UCL.
 
 ## Preview 4
 

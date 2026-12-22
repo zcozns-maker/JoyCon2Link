@@ -1,6 +1,18 @@
-# JoyCon2Link roadmap
+# UCL (Universal Controller Link) roadmap
 
 Universal should remember a controller once and let the player use it across games. The entries below are test targets. Only mark a feature verified for a specific emulator version, platform and controller after hands-on testing.
+
+## Preview 5 and subsequent work
+
+Preview 5 introduces the UCL name, eight navigation tabs, physical input labels before mapping, device-specific label overrides and coordinated input selection. See the [proposed Lichii changes](docs/Lichii-UCL.md). Keep the legacy namespace and profile paths for interoperability.
+
+| Next target | Hardware or integration checks |
+|---|---|
+| 6 · Emulator setup | Reversible profiles for Dolphin, Cemu, Eden, Eglantine and PCSX2. Verify each config format on real versions. |
+| 7 · Multiplayer | Promote reservations to live outputs only after hotplug, slot persistence and duplicate-device tests. |
+| 8 · Controller features | Verify model-specific vibration, motion, touch, LEDs and battery reporting. |
+| 9 · Specialty devices | Collect independent instrument and receiver reports. Track radio requirements and alternatives by model. |
+| 10 · Linux and Steam Deck | Verify system Bluetooth, uinput, desktop sessions and packaging on physical machines. |
 
 ## Preview 4 foundations
 
