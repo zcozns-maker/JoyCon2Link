@@ -36,6 +36,9 @@ class TuningDialog(QDialog):
             self.speed.addItem("Native • device or system sets the rate")
             self.speed.setEnabled(False)
         layout.addWidget(self.speed)
+        if self.source == "hid":
+            from .layout_editor import add_layout_button
+            add_layout_button(self, layout)
         self.aim = QGroupBox("Gyro aiming • hold to activate")
         self.aim.setCheckable(True)
         previous = hub.aim.get(self.address)

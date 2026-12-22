@@ -1,0 +1,68 @@
+"""Device-specific button layout editor. Only Save changes live input."""
+from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import (QDialog, QVBoxLayout, QComboBox, QGridLayout, QLabel,
+                               QDialogButtonBox, QMessageBox, QPushButton)
+from joycon2link.input.layouts import KEYS, PRESETS, device_key, load_layouts, save_layout
+
+
+def store():
+    return QSettings("JoyCon2Link", "ButtonLayouts-v1")
+
+
+def attach_layouts(hub):
+    hub.pad_layouts = load_layouts(store())
+
+
+class LayoutEditor(QDialog):
+    def __init__(self, hub, address, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Button layout")
+        self.hub, self.address = hub, address
+        box = QVBoxLayout(self)
+        hint = QLabel("Changes apply to this pad across JC2L outputs and shortcuts. "
+                      "Triggers keep their analog values. Save Original to reset.")
+        hint.setWordWrap(True)
+        box.addWidget(hint)
+        self.presets = QComboBox()
+        self.presets.addItems(PRESETS)
+        self.presets.setCurrentIndex(-1)
+        self.presets.setPlaceholderText("Choose a starting layout")
+        self.presets.textActivated.connect(lambda name: self.fill(PRESETS[name]))
+        box.addWidget(self.presets)
+        grid = QGridLayout()
+        self.fields = {}
+        for i, name in enumerate(KEYS):
+            col, row = divmod(i, 9)
+            field = QComboBox()
+            field.addItems([*KEYS, "Off"])
+            field.setAccessibleName("Output for " + name)
+            self.fields[name] = field
+            grid.addWidget(QLabel(name), row, col*2)
+            grid.addWidget(field, row, col*2+1)
+        box.addLayout(grid)
+        current = hub.pad_layouts.get(device_key(address))
+        self.fill(dict(current.names) if current else {})
+        buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.save)
+        buttons.rejected.connect(self.reject)
+        box.addWidget(buttons)
+
+    def fill(self, mapping):
+        for name, field in self.fields.items():
+            field.setCurrentText(mapping.get(name, name))
+
+    def save(self):
+        mapping = {k: v.currentText() for k, v in self.fields.items()}
+        try:
+            layout = save_layout(store(), self.address, mapping)
+        except OSError as e:
+            QMessageBox.warning(self, "Layout", str(e))
+            return
+        self.hub.pad_layouts[device_key(self.address)] = layout
+        self.accept()
+
+
+def add_layout_button(parent, box):
+    button = QPushButton("Edit button layout")
+    button.clicked.connect(lambda: LayoutEditor(parent.hub, parent.address, parent).exec())
+    box.addWidget(button)

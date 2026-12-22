@@ -234,6 +234,8 @@ class Hub:
         self.feedback_log: deque[tuple[str, object]] = deque(maxlen=40)
         self.mouse_sink = None
         self.aim = {}
+        self.pad_layouts = {}
+        self._layout_keys = {}
         self._captures: dict[str, tuple[object, float]] = {}
         self._pad_signature: tuple | None = None
         self._pad_reset = False
@@ -1752,6 +1754,13 @@ class Hub:
             live.product = product or live.product
             if not live.vendor:
                 live.vendor, live.product = _hid_ids(address)
+            if self.pad_layouts:
+                if address not in self._layout_keys:
+                    from joycon2link.input.layouts import device_key
+                    self._layout_keys[address] = device_key(address)
+                layout = self.pad_layouts.get(self._layout_keys[address])
+                if layout:
+                    buttons = layout.apply(buttons)
             live.last_buttons = int(buttons)
             live.last_triggers = (float(triggers[0]), float(triggers[1])) if len(triggers) >= 2 else (0.0, 0.0)
             live.last_touches = tuple(touches)

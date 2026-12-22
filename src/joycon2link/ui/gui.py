@@ -1190,6 +1190,8 @@ class MainWindow(QMainWindow):
         from joycon2link.input.sdl import attach_sdl
         self.devices_page = DevicesPage(hub, self)
         self.tabs.addTab(self.devices_page, "Devices")
+        from .layout_editor import attach_layouts
+        attach_layouts(hub)
         attach_sdl(self)
         self.tabs.currentChanged.connect(self._tab_changed)
         self.setCentralWidget(self.tabs)
