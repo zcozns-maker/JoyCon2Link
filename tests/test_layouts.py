@@ -38,3 +38,30 @@ def test_per_controller():
     assert h.controllers["one"].last_buttons == B.Y
     assert h.controllers["two"].last_buttons == B.A
     assert h.controllers["one"].last_triggers == (.3,.4)
+
+
+def test_editor_save_cancel_and_reset(tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QApplication
+    from PySide6.QtCore import QSettings
+    from joycon2link.ui import layout_editor
+    app = QApplication.instance() or QApplication([])
+    hub = Hub(AppConfig())
+    path = str(tmp_path / "layout-editor.ini")
+    monkeypatch.setattr(layout_editor, "store", lambda: QSettings(path, QSettings.IniFormat))
+    dialog = layout_editor.LayoutEditor(hub, "test")
+    dialog.fill({"A":"Y"})
+    dialog.reject()
+    assert not hub.pad_layouts
+    dialog = layout_editor.LayoutEditor(hub, "test")
+    dialog.fill({"A":"B", "B":"A"})
+    dialog.save()
+    restored = Hub(AppConfig())
+    layout_editor.attach_layouts(restored)
+    assert restored.pad_layouts[device_key("test")].apply(B.A) == B.B
+    dialog = layout_editor.LayoutEditor(restored, "test")
+    assert dialog.fields["A"].currentText() == "B"
+    dialog.fill({})
+    dialog.save()
+    layout_editor.attach_layouts(restored)
+    assert not restored.pad_layouts
+    app.processEvents()

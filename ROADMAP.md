@@ -2,6 +2,20 @@
 
 Universal should remember a controller once and let the player use it across games. The entries below are test targets. Only mark a feature verified for a specific emulator version, platform and controller after hands-on testing.
 
+## Staged in Preview 3
+
+Available for testing on Windows. These modules can be reviewed or reverted separately against Preview 2 (9de0b1a).
+
+| Area | Local commit | Boundary |
+|---|---|---|
+| Digital layouts | 6535162 | HID and SDL3 samples only. Empty maps leave input unchanged. Independent Qt settings. |
+| Generic reports | 4a7a5da | HID report decoding and third-party Switch setup detection. No new radio protocol. |
+| Controller comparison | bac2a21 | Reads snapshots while the dialog is open. No automatic speed changes. |
+| Console setup | 8675247 | 45 system groups and 71 target entries including repeated emulators. Read-only guides with an optional loopback check. |
+| Specialty input research | 1a2788f | Offline development tool only. No connection to the live input path. |
+
+For specialty devices, run python tools/compare_reports.py samples.json in the source tree. A minimal synthetic input is {"idle":["00","00","00"],"green":["01","01","01"]}. Use separate captures per report ID, model and mode. A stable difference can still be a checksum or mode flag. Verify on a second capture and with simultaneous buttons before implementing a device adapter. Analog controls and receiver protocols need separate work.
+
 ## Phase 1 · Remember devices and recover connections
 
 0.2.6 Preview 2 for Windows includes the per-user profile, offline device cards, Windows pairing controls, dedicated Joy-Con 2 pairing, temporary timeout fallback and optional SDL3 input. Preserve Stable during testing. Check restarts, upgrades, simultaneous wake, overnight sleep, Forget and re-pair. Compare report gaps and drops under the same battery, adapter and distance conditions. Test manual 7.5 ms separately. Verify Linux and Steam Deck independently.

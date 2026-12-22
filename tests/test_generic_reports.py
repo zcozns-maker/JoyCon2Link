@@ -33,3 +33,16 @@ def test_interleaved_ids_and_maximum_counts():
     d = "05 01 15 00 25 ff 75 08 95 01 85 01 09 30 81 02 a4 85 02 09 30 81 02 b4 09 31 81 02"
     assert sample(d, "01 ff 00").left_stick == (1,1)
     assert not parse_report_descriptor(bytes.fromhex("05 09 75 01 97 ff ff ff ff 81 02"))
+
+
+def test_many_signed_and_unsigned_ranges():
+    for size in (4, 8, 10, 12, 16):
+        for signed in (False, True):
+            low = -(1 << (size-1)) if signed else 0
+            high = low + (1 << size) - 1
+            d = "05 01 09 30 17 " + low.to_bytes(4, "little", signed=True).hex()
+            d += " 27 " + high.to_bytes(4, "little").hex() + f" 75 {size:02x} 95 01 81 02"
+            for value in (low, low+1, 0, high-1, high):
+                raw = (value & ((1 << size)-1)).to_bytes((size+7)//8, "little")
+                target = 2 * (value - low) / (high - low) - 1
+                assert abs(sample(d, raw.hex()).left_stick[0] - target) < 1e-6

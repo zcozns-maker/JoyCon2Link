@@ -1,8 +1,16 @@
-# JC2L Preview 0.2.6.dev2
+# JC2L Preview 0.2.6.dev3
 
 This is a side-by-side test build. Exit Stable from its tray menu before opening the preview. Only one instance can own the radio and UDP ports. Close the preview before returning to Stable. Keep each build in its own directory. No driver changes are required to run the Windows controller test.
 
-## Devices in Preview 2
+## Preview 3 test order
+
+1. Keep Preview 2 as the Phase 1 baseline. These previews share the per-user profile, so pairing, Forget and speed changes in one also affect the other. The new button layouts live in separate per-user Qt settings. You can return to Preview 2 without converting its profile.
+2. Open Devices > Compare controllers. Pick one connected controller and start. Hold each button briefly, move the sticks and triggers, then disconnect and wake it. Stop the run. Change one variable and repeat. The last two results stay in the window until closed. Copy results only if desired. Rolling statistics can include reports from before a run. SDL3 polling cannot measure hardware latency.
+3. For a raw HID or SDL3 pad, open Tune > Edit button layout. Try swapping A/B and X/Y, save, and reopen the app. Restore Original and save to reset. Layouts affect shortcuts too. Triggers stay independent. Dedicated Joy-Con radio and grip inputs continue using their own mappings. If Tune still has other pending edits, Cancel there does not undo a layout already saved.
+4. Compare the generic HID device to Preview 2. Look for centered sticks, positive up, released buttons and diagonal D-pad input. Record vendor/product and mode if a pad behaves differently. Avoid making simultaneous changes to the adapter or Steam settings.
+5. Open Emulator setup > All consoles and input checks. Choose system, emulator and player. Refresh after a device change. The guides only read current state. Check local DSU sends a version request on loopback when applicable. A reply confirms a local service is listening. Verify gyro separately in game. Existing Lichii install and Apply controls are separate and still write settings when used.
+
+## Device memory and pairing
 
 On first Windows launch the preview copies installed settings into %LOCALAPPDATA%\JoyCon2Link\profile\joycon2link.toml. Keep that profile for later previews. Check Devices before pairing again. A regular button should wake a remembered controller. Disconnect releases the session. Forget removes JC2L history and blocks automatic reuse until allowed again. It keeps OS pairing and calibration. Use Re-pair on a saved controller if its paired host changed.
 
