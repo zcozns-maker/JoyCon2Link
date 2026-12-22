@@ -1775,6 +1775,10 @@ class EmulatorHelp(QDialog):
                 "Test tilt and reconnect before starting a game. Use only one input per pad. "
                 "This does not install a patch or edit your emulator settings.")
         target.currentTextChanged.connect(select_target)
+        from .console_setup import open_guides
+        guides = QPushButton("All consoles and input checks")
+        guides.clicked.connect(lambda: open_guides(self, target.currentText()))
+        layout.insertWidget(0, guides)
         layout.insertWidget(0, direct_setup)
         layout.insertWidget(0, target)
         layout.addWidget(_row(self.lichii_path, browse))
