@@ -47,7 +47,7 @@ class Profiles(QWidget):
         box.addWidget(title)
         hint = QLabel("Press a button to see its physical name before remapping. If the markings differ, "
                       "choose a layout or hold one button and select Rename held button. "
-                      "Names only affect UCL. Use Edit button layout for output changes.")
+                      "Local plugins can read names if sharing is enabled. Use Edit button layout for output changes.")
         hint.setWordWrap(True)
         box.addWidget(hint)
         self.pick = QComboBox()

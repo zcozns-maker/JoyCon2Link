@@ -68,6 +68,8 @@ class VirtualPads:
     def __init__(self, kind: str, *, factory=None, on_vibration=None) -> None:
         self.on_vibration = on_vibration
         self.kind = kind
+        self._kinds = {}
+        self._per_device = factory is not None or sys.platform == "win32"
         self._factory = factory
         self._buttons: dict[str, dict[str, object]] = {}
         self._combined: list[tuple[str, object]] | None = None
@@ -103,6 +105,7 @@ class VirtualPads:
         devices: dict[str, PadState],
         *,
         reasons: dict[str, str] | None = None,
+        kinds: dict[str, str] | None = None,
     ) -> None:
         """Create, reuse, or remove targets so the set matches `devices`.
 
@@ -111,6 +114,16 @@ class VirtualPads:
         """
 
         now = self.clock()
+        if kinds is not None and self._per_device:
+            for key, kind in kinds.items():
+                if self._kinds.get(key, self.kind) != kind:
+                    if key == "combined":
+                        self._drop_group(self._combined)
+                        self._combined = None
+                    else:
+                        self._drop_group(self._devices.pop(key, None))
+            self._kinds = {key: kinds.get(key, self._kinds.get(key, self.kind))
+                           for key in set(kinds) | set(self._devices) | {"combined"}}
         if combined is None:
             if self._combined is not None:
                 if now - self._combined_seen > self.grace_s:
@@ -169,9 +182,10 @@ class VirtualPads:
 
         group: list[tuple[str, object]] = []
         names = []
-        if self.kind in {"xbox360", "both"}:
+        kind = self._kinds.get(label, self.kind)
+        if kind in {"xbox360", "both"}:
             names.append("xbox360")
-        if self.kind in {"ds4", "both"}:
+        if kind in {"ds4", "both"}:
             names.append("ds4")
         for name in names:
             if name == "xbox360":
@@ -220,8 +234,9 @@ class VirtualPads:
         rx, ry = vigem_stick(name, *state.right_stick)
         pad.left_joystick_float(lx, ly)
         pad.right_joystick_float(rx, ry)
-        pad.left_trigger_float(1.0 if state.zl else 0.0)
-        pad.right_trigger_float(1.0 if state.zr else 0.0)
+        lt, rt = state.analog_triggers or (float(state.zl), float(state.zr))
+        pad.left_trigger_float(max(0.0, min(1.0, lt)))
+        pad.right_trigger_float(max(0.0, min(1.0, rt)))
         pad.update()
 
     @staticmethod

@@ -54,6 +54,12 @@ class Page(QScrollArea):
 class HelpPage(Page):
     def __init__(self, setup):
         super().__init__("Quick help", "Start with Auto. You can change connections later.")
+        devices = self.card("Controller and dongle support")
+        devices.addWidget(label("Devices > Supported controllers or Dongles lists support by feature. "
+                                "Scan, select a detected model and choose Test selected. For an unknown model "
+                                "choose Identify new model and test. Local results never certify hardware. "
+                                "Use My tests to reopen a run. Settings > Controllers chooses Windows virtual "
+                                "output by family. Enable label sharing only for a compatible local plugin."))
         testing = self.card("Test a controller")
         testing.addWidget(label("Previews always show Tests with checks for that build. On stable, enable "
                                 "Settings > General > Show Tests tab. Choose New controller and New run "

@@ -1,6 +1,18 @@
-# UCL (Universal Controller Link) Preview 0.2.6.dev7
+# UCL (Universal Controller Link) Preview 0.2.6.dev8
 
 This is a side-by-side test build. Exit Stable from its tray menu before opening the preview. Only one instance can own the radio and UDP ports. Close the preview before returning to Stable. Keep each build in its own directory. No driver changes are required to run the Windows controller test.
+
+## Preview 8
+
+- Settings > Controllers selects Xbox 360 or DS4 for each type of Windows virtual target. Automatic prefers DS4 for DualShock and DualSense, Xbox 360 for others. Existing explicit global DS4, both and disabled preferences are respected. Translation only works on controllers UCL already reads. Native Windows passthrough, Linux uinput and Lichii Direct remain separate.
+- General controls the 3D view. The Home drawings use projected shells, raised controls, live motion and per-frame input. The display refresh rate limits what can be shown. Shared shapes are used where exact models are unavailable.
+- Joy-Con 2 and Lichii have dedicated settings. Per-emulator rules stay in Emulators.
+- Devices > Supported controllers or Dongles shows feature-level support. Scan reads descriptors without changing the driver. Select a detected device to test it. Check live buttons requires one matching controller sending input. Follow the three randomized prompts. This proves a response from that input stream, not authenticity.
+- Identify new model and test creates an unverified local record unless a detected ID is selected under Detected. Even with an ID, the user-entered name is a claim. Rows grouped by ID may refer to different units or revisions. No test changes official status.
+- Local records are in JoyCon2Link/hardware.sqlite3 under Qt's generic data folder. Detailed results remain in the build-specific Tests store. Copy and review reports manually. No central collection is enabled.
+- [Physical labels](docs/Physical-labels.md) describes the opt-in emulator interface. Upstream support is pending.
+
+**Testing needed**. Check mixed controller types, virtual target order, trigger travel, gyro orientation, short taps, idle reconnect and adapter revisions. Use Tests > Build checks. Keep one UCL instance running at a time.
 
 ## Preview 7
 

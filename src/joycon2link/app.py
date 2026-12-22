@@ -124,7 +124,7 @@ async def _serve(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
                             combined, devices = focus.filter_targets(combined, devices)
                         if not router.pads_allowed():
                             combined, devices = None, {}
-                        pads.sync(combined, devices, reasons=hub.pad_reasons())
+                        pads.sync(combined, devices, reasons=hub.pad_reasons(), kinds=hub.virtual_plan())
                         del state
                     except Exception as exc:
                         hub.note(f"virtual pad update failed: {exc}")

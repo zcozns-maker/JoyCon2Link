@@ -80,7 +80,10 @@ def plan(target, app, player, cfg, rows):
             steps.append("Virtual output is off. Enable it or select the native device in the emulator.")
         else:
             names = {"xbox360":"Xbox 360", "ds4":"DS4", "both":"Xbox 360 or DS4 (choose one)"}
-            steps.append(f"Configured output: {names.get(cfg.virtual, cfg.virtual)}. "
+            from joycon2link.output.families import family, resolve
+            kinds = sorted({resolve(family(r), cfg.translations, cfg.virtual) for r in live})
+            description = ", ".join(names.get(k,k) for k in kinds) or "see Settings > Controllers"
+            steps.append(f"Configured output: {description}. "
                          f"Bind P{player} in the emulator and verify it by pressing a button.")
         if player == 2:
             steps.append("Confirm two independent outputs. Joined Joy-Cons can share one player.")

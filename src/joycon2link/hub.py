@@ -92,6 +92,8 @@ class LiveController:
     right_stick: StickCalibrator = field(default_factory=StickCalibrator)
     last_buttons: int = 0
     physical_buttons: int = 0
+    display_edges: int = 0
+    display_at: float = 0.0
     last_left: tuple[float, float] = (0.0, 0.0)
     last_right: tuple[float, float] = (0.0, 0.0)
     last_motion: MotionSample | None = None
@@ -242,6 +244,7 @@ class Hub:
         self._pad_reset = False
         self.layout_message = ""
         self.dsu_endpoint = ""
+        self._output_types = {}
         self._pad_reasons: dict[str, str] = {}
         self._motion = MotionConfig(
             accel_lsb_per_g=cfg.accel_lsb_per_g,
@@ -1045,7 +1048,7 @@ class Hub:
             live.last_mouse = None
             live.optical_window.clear()
             live.dsu_slot = None
-            live.last_buttons = live.physical_buttons = 0
+            live.last_buttons = live.physical_buttons = live.display_edges = 0
             live.grip_report_state = None
             live.output_buttons = None
             live.last_left = live.last_right = (0.0, 0.0)
@@ -1096,6 +1099,8 @@ class Hub:
                     if (live.last_buttons ^ int(report.buttons)) & int(button):
                         log.info("%s: %s %s", address, button.name,
                                  "pressed" if report.buttons & button else "released")
+            live.display_at = time.monotonic()
+            live.display_edges |= int(report.buttons) & ~live.physical_buttons
             live.last_buttons = live.physical_buttons = int(report.buttons)
             live.grip_switch.hold_s = self.mode_gesture.hold_s
             live.grip_switch.buttons = self.cfg.mode_hold_buttons
@@ -1551,6 +1556,8 @@ class Hub:
 
     def _publish(self, now: float) -> None:
         with self._lock:
+            from joycon2link.output.families import family
+            types = {}
             dual_hands: list[HandPair] = []
             solos: list[tuple[LiveController, HandPair]] = []
             for live in self.controllers.values():
@@ -1560,6 +1567,9 @@ class Hub:
                 if self._is_solo(live):
                     solos.append((live, self._solo_hand(live)))
                 else:
+                    if types.get("combined") != "jc2":
+                        types["combined"] = family(dict(model=live.model.value, source=live.source,
+                            vendor=live.vendor, product=live.product, kind=live.kind))
                     dual_hands.append(self._dual_hand(live))
             used_slots: dict[int, str] = {}
             samples: dict[int, PadSample] = {}
@@ -1588,6 +1598,10 @@ class Hub:
             solos.sort(key=lambda item: self._solo_sort_key(item[0]))
             for live, hand in solos:
                 state = merge_pairs([hand])
+                if live.source == "hid" and any(live.last_triggers):
+                    state.analog_triggers = live.last_triggers
+                types[canonical_key(live.address)] = family(dict(model=live.model.value, source=live.source,
+                    vendor=live.vendor, product=live.product, kind=live.kind))
                 solo_states.append((live.dsu_slot, live.address, state))
                 if live.motion_available is False:
                     live.detail = "no motion"
@@ -1628,6 +1642,7 @@ class Hub:
                     pad = self.pad
                 if pad is not None:
                     pad.right_stick = aim.stick
+            self._output_types = types
             self._device_pads = devices
             self.samples = samples
             self._pad_reasons = {}
@@ -1755,6 +1770,8 @@ class Hub:
             live.product = product or live.product
             if not live.vendor:
                 live.vendor, live.product = _hid_ids(address)
+            live.display_at = time.monotonic()
+            live.display_edges |= int(buttons) & ~live.physical_buttons
             live.physical_buttons = int(buttons)
             if self.pad_layouts:
                 if address not in self._layout_keys:
@@ -2052,6 +2069,31 @@ class Hub:
         tail = "  ".join(parts) if parts else "no live players"
         self.dsu_text = f"{self.dsu_endpoint}  {tail}"
 
+    def viewer_frame(self, address):
+        """Small display-only sample. Never use the output hold queue for animation."""
+        with self._lock:
+            live = self.controllers.get(address)
+            if not live or not live.connected:
+                return {}
+            fresh = time.monotonic() - live.display_at < 0.15
+            buttons = live.physical_buttons | (live.display_edges if fresh else 0)
+            live.display_edges = 0
+            return dict(physical_buttons=buttons, left_stick=live.last_left, right_stick=live.last_right,
+                        triggers=live.last_triggers, touches=live.last_touches,
+                        motion=_motion_dict(live.last_motion) if fresh else None)
+
+    def virtual_plan(self):
+        from joycon2link.output.families import resolve
+        with self._lock:
+            cfg = self.cfg
+            return {k:resolve(v, cfg.translations, cfg.virtual) for k,v in self._output_types.items()}
+
+    def output_preferences_changed(self):
+        with self._lock:
+            self.generation += 1
+        if self.on_output:
+            self.on_output()
+
     def gamepad_targets(self) -> tuple[PadState | None, dict[str, PadState]]:
         """Combined pad, or None when it should be unplugged, plus one pad per solo."""
 
@@ -2086,6 +2128,7 @@ class Hub:
                                             "Wireless grip" if live.grip_report_state else ""),
                         "address": live.address,
                         "connected": live.connected,
+                        "has_input": live.has_input,
                         "pc_link": live.source in {"ble", "winrt", "bluez"},
                         "link_paused": live.address in self._paused_links,
                         "idle_sleeping": live.idle_sleeping,

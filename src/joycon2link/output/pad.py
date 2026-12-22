@@ -37,6 +37,8 @@ class PadState:
     left_stick: tuple[float, float] = (0.0, 0.0)
     right_stick: tuple[float, float] = (0.0, 0.0)
 
+    analog_triggers: tuple[float,float] | None = None
+
     def pressed_names(self) -> set[str]:
         names = {
             "a",
@@ -126,6 +128,7 @@ class HoldExtender:
     def apply(self, state: PadState, now: float) -> PadState:
         live = state.pressed_names()
         held = PadState(
+            analog_triggers=state.analog_triggers,
             left_stick=state.left_stick,
             right_stick=state.right_stick,
         )

@@ -75,6 +75,9 @@ class AppConfig:
     connect_rumble: bool = True
     stick_offset: int = 0x0A
     imu_offset: int = 0x30
+    translations: dict[str, str] = field(default_factory=dict)
+    share_labels: bool = False
+    depth_view: bool = True
     virtual: str = "xbox360"  # xbox360 | ds4 | both | none
     min_hold_ms: float = 34.0
     dsu_enable: bool = True
@@ -248,6 +251,12 @@ def load_config(path: Path | None = None) -> AppConfig:
     cfg.stick_offset = int(str(link.get("stick_offset", cfg.stick_offset)), 0)
     cfg.imu_offset = int(str(link.get("imu_offset", cfg.imu_offset)), 0)
     cfg.virtual = str(output.get("virtual", cfg.virtual)).lower()
+    from joycon2link.output.families import TYPES, OPTIONS
+    rules = output.get("translations", {})
+    if isinstance(rules, dict):
+        cfg.translations = {k:v for k,v in rules.items() if k in TYPES and v in OPTIONS}
+    cfg.share_labels = output.get("share_labels") is True
+    cfg.depth_view = output.get("depth_view", True) is True
     cfg.min_hold_ms = float(buttons.get("min_hold_ms", cfg.min_hold_ms))
     cfg.dsu_enable = bool(dsu.get("enable", cfg.dsu_enable))
     cfg.dsu_host = str(dsu.get("host", cfg.dsu_host))
@@ -506,6 +515,10 @@ imu_offset = "{cfg.imu_offset:#04x}"
 
 [output]
 virtual = "{cfg.virtual}"
+share_labels = {_toml_bool(cfg.share_labels)}
+depth_view = {_toml_bool(cfg.depth_view)}
+[output.translations]
+{chr(10).join(f'{json.dumps(k)} = {json.dumps(v)}' for k,v in sorted(cfg.translations.items()))}
 
 [buttons]
 min_hold_ms = {cfg.min_hold_ms}

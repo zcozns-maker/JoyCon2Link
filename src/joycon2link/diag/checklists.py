@@ -45,9 +45,27 @@ BUILDS["0.2.6.dev7"] = (
 ) + tuple(case for case in BUILDS["0.2.6.dev6"] if case[0] != "report")
 
 
+DONGLE = (
+    ("identify", "Identify the adapter", "In Devices > Dongles click Scan adapters. Check the USB ID against Device Manager > Properties > Details > Hardware IDs. Record the printed revision and driver. A matching ID alone does not prove the chipset."),
+    ("pair", "Connect a controller", "Use the adapter in its current driver mode. Leave your keyboard and mouse adapter alone. Record which controller connects, how long it takes, and any error. Skip dedicated mode if it is not already set up."),
+    ("rate", "Measure instead of guessing", "In Performance collect 60 seconds of continuous stick motion. Record measured report rate, negotiated interval if shown and gaps. Mark unavailable values unknown."),
+    ("wake", "Wake and reconnect", "Disconnect only the test pad. Wake it with a normal button three times, then repeat after ten minutes idle. Record disconnects, duplicate cards and whether pairing was needed."),
+    ("load", "Two hands", "If available connect both hands, move both together and test rumble for five minutes. Check for missing input and note distance from the adapter."),
+)
+
+BUILDS["0.2.6.dev8"] = (
+    ("catalog","Software - local catalog","Open Devices > Supported controllers. Add a test model without scanning. Confirm it stays Untested and appears under My tests. Type a note in its run, reopen it from the catalog and confirm the note is still there."),
+    ("translate","Hardware - per-type translation","Close games. In Settings > Controllers set one admitted pad to Xbox 360 and another to DS4. Save. Check Windows Game Controllers for one virtual target per pad. Change only one rule, check the other pad and restore Automatic."),
+    ("depth","Hardware - live 3D","In Home move both sticks, tap buttons and tilt. Compare the card with the physical controller. Test with 3D off in General. Note short missed taps, motion drift or slow frames and your monitor refresh rate."),
+    ("labels","Software - labels","Enable local sharing in Settings > Controllers. Run python docs/ucl_labels.py. With no pad expect an empty list. With a pad compare the printed names against Profiles. Disable sharing and confirm the client times out."),
+    ("dongle","Hardware - dongle","In Devices > Dongles scan and select your adapter by ID. Start Test selected. Use the new dongle checklist without changing drivers. Copy results only after reviewing notes."),
+) + BUILDS["0.2.6.dev7"]
+
+
 def suites(version=__version__):
     result = {}
     if preview(version):
         result["Build checks"] = BUILDS.get(version, ())
     result["New controller"] = CONTROLLER
+    result["New dongle"] = DONGLE
     return result

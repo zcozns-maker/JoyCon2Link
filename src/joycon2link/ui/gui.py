@@ -251,6 +251,7 @@ class ControllerCard(QFrame):
         layout.addWidget(self.mode_wrap)
 
         self.canvas = PadCanvas()
+        self.canvas.hub = hub
         self.pad_slot = PadSlot(self.canvas)
         self.motion_box = MotionBox()
         body = QHBoxLayout()
@@ -504,6 +505,7 @@ class _Half(QWidget):
         self.battery.setAccessibleName("Battery level")
         self.battery.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.canvas = PadCanvas(compact=True)
+        self.canvas.hub = hub
         self.pad_slot = PadSlot(self.canvas)
         self.motion_box = MotionBox()
         body = QHBoxLayout()
@@ -715,7 +717,7 @@ class SettingsPage(QWidget):
         self.owner = parent
         self.pages = QTabWidget()
         self.forms = {}
-        for section in ("General", "Shortcuts", "Mouse", "Manual", "Dongle"):
+        for section in ("General", "Shortcuts", "Mouse", "Manual", "Dongle", "Controllers", "Joy-Con 2", "Lichii"):
             contents = QWidget()
             layout = QFormLayout(contents)
             layout.setContentsMargins(20, 18, 20, 18)
@@ -742,23 +744,29 @@ class SettingsPage(QWidget):
         form.addRow(self.show_tests)
         from joycon2link.ui.privileges import privilege_settings
         privilege_settings(form, hub, parent)
+        from .translation import Translation
+        self.translation = Translation(self.forms["Controllers"], cfg)
+        self.depth_view = QCheckBox("3D controller view")
+        self.depth_view.setChecked(cfg.depth_view)
+        form.addRow(self.depth_view)
+        form = self.forms["Lichii"]
         self.virtual_mode = QComboBox()
         for label, value in (("Only while Steam is running (avoids double input in Lichii)", "auto"),
                              ("Always", "on"), ("Never", "off")):
             self.virtual_mode.addItem(label, value)
         self.virtual_mode.setCurrentIndex(max(0, self.virtual_mode.findData(cfg.virtual_with_direct)))
         self.virtual_mode.setToolTip(
-            "With Lichii Direct on, Lichii already gets the Joy-Cons. The virtual Xbox pad is for Steam "
+            "With Lichii Direct on, Lichii already gets the Joy-Cons. The virtual pad is for Steam "
             "and other apps; in Lichii bind player 1 to Lichii Direct. Applies right away."
         )
-        form.addRow("Xbox pad with Lichii Direct", self.virtual_mode)
+        form.addRow("Virtual output with Direct", self.virtual_mode)
         self.focus_handoff = QCheckBox("Hand off by focused window (Lichii vs. Steam and other apps)")
         self.focus_handoff.setChecked(cfg.focus_handoff)
         self.focus_handoff.setToolTip(
             "With Lichii Direct on: while Lichii is in front it gets the Joy-Cons through Lichii Direct and "
-            "the Xbox pad only sends Guide (tap Home for the Steam overlay; tap Home again to go back, hold "
+            "the virtual pad only sends Guide (tap Home for the Steam overlay; tap Home again to go back, hold "
             "Home to go back without Guide; Capture+Home is HOME in Lichii). Any other window gets the full "
-            "Xbox pad and Lichii Direct goes idle. Applies right away."
+            "virtual pad and Lichii Direct goes idle. Applies right away."
         )
         form.addRow("", self.focus_handoff)
         self.direct_rumble = QCheckBox("Rumble from Lichii Direct games")
@@ -772,7 +780,7 @@ class SettingsPage(QWidget):
         self.hide_joycons = QCheckBox("Hide Joy-Cons from other apps (Steam-friendly)")
         self.hide_joycons.setChecked(cfg.hide_joycons)
         self.hide_joycons.setToolTip(
-            "Uses HidHide so Steam and other apps only see UCL's virtual Xbox pad. "
+            "Uses HidHide so Steam and other apps only see UCL's virtual pad. "
             "Steam Input can stay on. Undone when UCL exits."
         )
         self.hide_status = QLabel(self._hide_text())
@@ -780,6 +788,7 @@ class SettingsPage(QWidget):
         self.hide_setup = QPushButton("Set up hiding (asks for admin once)")
         self.hide_setup.clicked.connect(self._setup_hiding)
         self.hide_setup.setVisible("setup needed" in self.hide_status.text())
+        form = self.forms["Joy-Con 2"]
         form.addRow("Steam", _row(self.hide_joycons, self.hide_setup))
         form.addRow("", self.hide_status)
         from PySide6.QtCore import QTimer as _QTimer
@@ -836,6 +845,7 @@ class SettingsPage(QWidget):
         self.deadzone.setSingleStep(0.01)
         self.deadzone.setDecimals(2)
         self.deadzone.setValue(cfg.stick_deadzone)
+        form = self.forms["General"]
         form.addRow("Stick deadzone", self.deadzone)
 
         self.port = QSpinBox()
@@ -913,7 +923,7 @@ class SettingsPage(QWidget):
             "controller's single bond slot, the way a console does. A controller left bonded "
             "to a console needs SYNC on that console to go back."
         )
-        self.forms["Dongle"].addRow("Take over pairing", self.claim_pairing)
+        self.forms["Joy-Con 2"].addRow("Take over pairing", self.claim_pairing)
         self.sideways_l = QComboBox()
         self.sideways_r = QComboBox()
         for box, value in ((self.sideways_l, cfg.sideways_l), (self.sideways_r, cfg.sideways_r)):
@@ -1007,7 +1017,7 @@ class SettingsPage(QWidget):
         usb_box = QVBoxLayout()
         usb_box.addWidget(self.usb_grip)
         usb_box.addWidget(self.usb_search)
-        form.addRow("USB grip", _wrap(usb_box))
+        self.forms["Joy-Con 2"].addRow("USB grip", _wrap(usb_box))
         for box in (self.close_tray, self.min_tray, self.start_min, self.start_win, self.show_console):
             flags.addWidget(box)
         form.addRow("Tray", _wrap(flags))
@@ -1139,6 +1149,8 @@ class SettingsPage(QWidget):
             setattr(cfg, action + "_shortcut", local.isChecked())
             cfg.direct_actions[action] = direct.isChecked()
         cfg.direct_local_shortcuts = all(cfg.direct_actions.values())
+        self.translation.save(cfg)
+        cfg.depth_view = self.depth_view.isChecked()
         cfg.virtual_with_direct = str(self.virtual_mode.currentData())
         cfg.direct_virtual = cfg.virtual_with_direct == "on"
         cfg.focus_handoff = self.focus_handoff.isChecked()
@@ -1169,6 +1181,7 @@ class SettingsPage(QWidget):
         message = f"{message} {set_console_visible(cfg.show_console)}"
         self.hub.note(message)
         self.hub.apply_runtime(cfg, dsu_endpoint_changed=dsu_changed)
+        self.hub.output_preferences_changed()
         self.owner.apply_layout_hotkey()
         self.owner._close_settings()
 
@@ -1209,7 +1222,12 @@ class MainWindow(QMainWindow):
         from joycon2link.ui.devices_page import DevicesPage
         from joycon2link.input.sdl import attach_sdl
         self.devices_page = DevicesPage(hub, self)
-        self.tabs.addTab(self.devices_page, "Devices")
+        from .catalog import Catalog
+        self.hardware = QTabWidget()
+        self.hardware.addTab(self.devices_page, "My devices")
+        self.hardware.addTab(Catalog(self), "Supported controllers")
+        self.hardware.addTab(Catalog(self, True), "Dongles")
+        self.tabs.addTab(self.hardware, "Devices")
         from .profiles import Profiles
         from .console_setup import ConsoleSetup
         from .pad_trial import PadTrial
@@ -1252,7 +1270,7 @@ class MainWindow(QMainWindow):
         buttons = QHBoxLayout()
         self.pair_button = QPushButton("Pair controller")
         self.pair_button.setObjectName("primary")
-        self.pair_button.clicked.connect(lambda: self.tabs.setCurrentWidget(self.devices_page))
+        self.pair_button.clicked.connect(lambda: (self.hardware.setCurrentIndex(0), self.tabs.setCurrentWidget(self.hardware)))
         setup_button = QPushButton("Connection setup")
         setup_button.clicked.connect(self._open_setup)
         recal_button = QPushButton("Recalibrate")
@@ -1340,8 +1358,16 @@ class MainWindow(QMainWindow):
         self._timer.start(1000)
         from joycon2link.ui.privileges import monitor
         monitor(self)
+        from joycon2link.output.labels import LabelService
+        from .profiles import names_for
+        self.labels = LabelService()
+        self.label_timer = QTimer(self)
+        self.label_timer.setInterval(120)
+        self.label_timer.timeout.connect(lambda: self.labels.tick(hub, names_for))
+        self.label_timer.start()
         self._frame_timer = QTimer(self)
-        self._frame_timer.setInterval(16)
+        self._frame_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._frame_timer.setInterval(8)
         self._frame_timer.timeout.connect(self._frame_tick)
         self._layout_shortcut: QShortcut | None = None
         self.apply_layout_hotkey()
@@ -1535,6 +1561,8 @@ class MainWindow(QMainWindow):
         if not self._viewer_visible():
             self._frame_timer.stop()
             return
+        if self.tabs.currentIndex() != 0:
+            return
         now = time.monotonic()
         if self.pair_card is not None:
             self.pair_card.tick(now)
@@ -1547,6 +1575,9 @@ class MainWindow(QMainWindow):
     def _apply_visibility(self) -> None:
         shown = self._viewer_visible()
         self._timer.setInterval(120 if shown else 1000)
+        if shown and self.screen():
+            hz = self.screen().refreshRate() or 60
+            self._frame_timer.setInterval(max(4, min(16, int(1000/hz))))
         if shown:
             if not self._frame_timer.isActive():
                 self._frame_timer.start()
@@ -1753,6 +1784,8 @@ class MainWindow(QMainWindow):
         if self._quitting:
             return
         self._quitting = True
+        self.label_timer.stop()
+        self.labels.close()
         self._timer.stop()
         self._frame_timer.stop()
         self.stop_event.set()

@@ -10,7 +10,7 @@ def test_release_must_have_build_specific_checks():
         assert any("software" in title.lower() for _,title,_ in checks)
         assert len({key for key,_,_ in checks}) == len(checks)
         assert all(title and detail for _,title,detail in checks)
-    assert list(suites("0.2.6")) == ["New controller"]
+    assert list(suites("0.2.6")) == ["New controller", "New dongle"]
 
 
 def test_local_results_and_stable_visibility(tmp_path, monkeypatch):
@@ -47,7 +47,7 @@ def test_local_results_and_stable_visibility(tmp_path, monkeypatch):
     other.suite.setCurrentIndex(0)
     assert "Fail 1" in other.progress.text()
     stable = tc.ChecksPage(None, "0.2.6")
-    assert stable.suite.count() == 1 and stable.status.currentText() == "Pending"
+    assert stable.suite.count() == 2 and stable.suite.findText("New dongle") == 1 and stable.status.currentText() == "Pending"
     for p in (page,other,stable):
         p.close()
     app.processEvents()

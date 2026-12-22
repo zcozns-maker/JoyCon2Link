@@ -72,6 +72,10 @@ class PadCanvas(QWidget):
 
     def __init__(self, compact: bool = False) -> None:
         super().__init__()
+        self.hub = None
+        self.address = ""
+        self.depth = True
+        self._visual = {}
         self.compact = compact
         self.kind = "generic"
         self.sideways = False
@@ -131,6 +135,12 @@ class PadCanvas(QWidget):
         return True
 
     def set_sample(self, info: dict) -> None:
+        address = info.get("address", "")
+        if address != self.address:
+            self.reset_attitude()
+        self.address = address
+        self._visual = {k:info[k] for k in ("deadzone", "lightbar") if k in info}
+        previous = self.kind, self.sideways
         self.kind = drawing_kind(info)
         self.sideways = bool(info.get("mode") == "sideways" and str(info.get("model") or "") in {"left", "right"})
         self.state = view_state(info)
@@ -142,7 +152,8 @@ class PadCanvas(QWidget):
         )
         accel = motion.get("accel")
         self._accel = tuple(float(part) for part in accel) if accel else None
-        self._apply_size()
+        if previous != (self.kind, self.sideways):
+            self._apply_size()
         if self.active:
             self.update()
 
@@ -161,6 +172,13 @@ class PadCanvas(QWidget):
     def tick(self, now: float | None = None) -> None:
         if not self.active:
             return
+        if self.hub is not None and self.address:
+            self.depth = self.hub.cfg.depth_view
+            frame = self.hub.viewer_frame(self.address)
+            self.state = view_state({**self._visual, **frame})
+            motion = frame.get("motion") or {}
+            self._gyro = tuple(float(motion.get(axis) or 0) for axis in ("pitch","yaw","roll"))
+            self._accel = motion.get("accel")
         moment = time.monotonic() if now is None else now
         if self._last is None:
             self._last = moment
@@ -188,6 +206,9 @@ class PadCanvas(QWidget):
             painter.rotate(90)
             logical_w, logical_h = logical_h, logical_w
         rect = QRectF(0, 0, logical_w, logical_h)
+        if self.depth:
+            from .depth import project_shell
+            project_shell(painter, self.kind, rect, self.quat, self.state)
         if self.kind.startswith("joycon"):
             _paint_joycon(painter, rect, self.kind, self.state, self._gyro)
         elif self.kind == "ds4":
@@ -638,7 +659,9 @@ def _stick(painter: QPainter, cx: float, cy: float, radius: float, stick, deadzo
     painter.setPen(QPen(QColor(0, 0, 0, 120), 1.2))
     painter.setBrush(Qt.BrushStyle.NoBrush)
     painter.drawEllipse(QPointF(cx, cy), radius, radius)
-    cap = radius * 0.74
+    cx += stick.x * radius * 0.28
+    cy -= stick.y * radius * 0.28
+    cap = radius * 0.69
     gradient = QLinearGradient(QPointF(cx - cap, cy - cap), QPointF(cx + cap, cy + cap))
     gradient.setColorAt(0.0, QColor("#5a6376"))
     gradient.setColorAt(0.5, QColor("#3d4557"))
@@ -707,6 +730,10 @@ def _mark(painter: QPainter, cx: float, cy: float, down: bool, shape: str) -> No
 
 
 def _button(painter: QPainter, cx: float, cy: float, radius: float, down: bool, label: str = "") -> None:
+    painter.setPen(Qt.NoPen)
+    painter.setBrush(QColor("#0d121e"))
+    painter.drawEllipse(QPointF(cx, cy + radius*0.17), radius, radius)
+    cy += radius * (0.11 if down else -0.09)
     painter.setPen(QPen(HOT if down else EDGE, 1.2))
     painter.setBrush(HOT if down else QColor("#232838"))
     painter.drawEllipse(QPointF(cx, cy), radius, radius)

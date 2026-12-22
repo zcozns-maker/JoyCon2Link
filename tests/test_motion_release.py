@@ -77,7 +77,7 @@ def test_embedded_settings(monkeypatch, tmp_path):
     window._open_settings()
     page = window.settings_layout.itemAt(0).widget()
     assert not page.isWindow() and not page.pages.isTabEnabled(3)
-    assert page.pages.count() == 5
+    assert {"Controllers", "Joy-Con 2", "Lichii", "General"} <= set(page.forms)
     page.actions["mouse"][1].setChecked(True)
     monkeypatch.setattr("joycon2link.ui.gui.apply_start_with_windows", lambda *_: "")
     monkeypatch.setattr("joycon2link.ui.console_window.set_console_visible", lambda *_: "")
