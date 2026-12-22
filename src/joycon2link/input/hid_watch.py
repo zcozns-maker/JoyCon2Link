@@ -276,6 +276,8 @@ class HidWatcher:
         # Sony Bluetooth report 0x31 overlaps a Nintendo report ID.
         if device.vendor == 0x054C or not report or not is_switch_report(report):
             return
+        if device.vendor != 0x057E and device.descriptor and not descriptor_is_switch(device.descriptor):
+            return
         if report[0] not in (0x21, 0x3F) and not (
             report[0] in (0x30, 0x31, 0x32, 0x33) and (len(report) >= 49 or descriptor_is_switch(device.descriptor))
         ):

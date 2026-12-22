@@ -97,13 +97,18 @@ def parse_hid(
             return sample
     from joycon2link.input.switch_proto import descriptor_is_switch
 
+    if descriptor and vendor not in (DS4_VID, SWITCH_VID) and not descriptor_is_switch(descriptor):
+        from joycon2link.input.hid_generic import cached_layouts, sample_from_layout
+        layouts = cached_layouts(bytes(descriptor))
+        if layouts:
+            return sample_from_layout(data, layouts)
     # 0x21 is a subcommand reply, not a stick report. 0x3F and a long 0x30
     # are the Switch Pro protocol even when the vendor is not Nintendo.
     if data[0] == 0x21 and vendor != DS4_VID:
         return None
     simple_switch = data[0] == 0x3F and len(data) >= 4 and vendor != DS4_VID
     long_switch = data[0] in (0x30, 0x31, 0x32, 0x33) and len(data) >= 49 and vendor != DS4_VID and (
-        vendor == SWITCH_VID or descriptor_is_switch(descriptor or b"") or True
+        vendor == SWITCH_VID or not descriptor or descriptor_is_switch(descriptor)
     )
     if simple_switch and vendor != SWITCH_VID:
         return _parse_switch_simple(data, "pro")

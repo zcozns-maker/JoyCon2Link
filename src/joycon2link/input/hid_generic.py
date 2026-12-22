@@ -10,6 +10,7 @@ that PDP pad; the first raw reports are logged so a capture can correct them.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 from joycon2link.protocol.report import Button
 
@@ -59,8 +60,11 @@ def _signed(value: int, size: int) -> int:
 def parse_report_descriptor(data: bytes) -> list[ReportLayout]:
     """Walk a HID report descriptor and keep input axes, hats, and buttons."""
 
-    if not data:
+    if not data or len(data) > 16384:
         return []
+    offsets = {}
+    stack = []
+    fields_left = 4096
     usage_page = 0
     report_size = 0
     report_count = 0
@@ -86,6 +90,8 @@ def parse_report_descriptor(data: bytes) -> list[ReportLayout]:
         typ = (prefix >> 2) & 0x03
         tag = (prefix >> 4) & 0x0F
         raw = data[index + 1 : index + 1 + size]
+        if len(raw) != size:
+            return []
         index += 1 + size
         value = int.from_bytes(raw, "little") if raw else 0
         signed = _signed(value, len(raw))
@@ -96,13 +102,20 @@ def parse_report_descriptor(data: bytes) -> list[ReportLayout]:
                 report_size = value
             elif tag == 8:
                 report_id = value
-                bit_offset = 0
+                bit_offset = offsets.get(report_id, 0)
             elif tag == 9:
                 report_count = value
             elif tag == 1:
                 logical_min = signed
             elif tag == 2:
-                logical_max = signed
+                logical_max = signed if logical_min < 0 else value
+            elif tag == 10:
+                stack.append((usage_page, report_size, report_count, report_id, logical_min, logical_max))
+            elif tag == 11:
+                if not stack:
+                    return []
+                usage_page, report_size, report_count, report_id, logical_min, logical_max = stack.pop()
+                bit_offset = offsets.get(report_id, 0)
         elif typ == 2:  # local
             if tag == 0:
                 usages.append(value)
@@ -113,9 +126,12 @@ def parse_report_descriptor(data: bytes) -> list[ReportLayout]:
         elif typ == 0:  # main item; locals apply only to this item
             if tag == 8:  # input
                 constant = bool(value & 0x01)
+                fields_left -= report_count
+                if fields_left < 0 or report_size > 64 or report_size == 0:
+                    return []
                 queue = list(usages)
                 if usage_min or usage_max:
-                    queue = list(range(usage_min, usage_max + 1))
+                    queue = list(range(usage_min, min(usage_max + 1, usage_min + report_count)))
                 layout = layouts.setdefault(report_id, ReportLayout(report_id))
                 for count in range(max(0, report_count)):
                     usage = queue[count] if count < len(queue) else (queue[-1] if queue else 0)
@@ -133,9 +149,15 @@ def parse_report_descriptor(data: bytes) -> list[ReportLayout]:
                                 )
                             )
                     bit_offset += report_size
+                offsets[report_id] = bit_offset
             usages.clear()
             usage_min = usage_max = 0
     return [layout for layout in layouts.values() if layout.fields]
+
+
+@lru_cache(maxsize=32)
+def cached_layouts(descriptor: bytes):
+    return parse_report_descriptor(descriptor)
 
 
 def _kind(page: int, usage: int, size: int) -> str:
@@ -183,24 +205,26 @@ def sample_from_layout(data: bytes, layouts: list[ReportLayout]):
     hat = None
     button_index = 0
     for item in layout.fields:
-        if item.bit_offset // 8 >= len(payload):
-            continue
+        if item.bit_offset + item.bit_size > 8 * len(payload):
+            return None
         raw = _bits(payload, item.bit_offset, item.bit_size)
+        if item.logical_min < 0 and raw & (1 << (item.bit_size - 1)):
+            raw -= 1 << item.bit_size
         if item.kind == "axis":
-            axes[item.usage] = _norm(raw, item.logical_min, item.logical_max, invert=item.usage in {0x31, 0x34})
+            axes[item.usage] = _norm(raw, item.logical_min, item.logical_max, invert=item.usage in {0x31, 0x34, 0x35})
         elif item.kind == "hat":
-            hat = raw
+            hat = raw - item.logical_min
         elif item.kind == "button" and raw:
             if button_index < len(_BUTTONS):
                 buttons |= Button[_BUTTONS[button_index]]
             button_index += 1
         elif item.kind == "button":
             button_index += 1
-    if hat is not None and hat <= 7:
+    if hat is not None and 0 <= hat <= 7:
         buttons |= _hat_buttons(hat)
     left = (axes.get(0x30, 0.0), axes.get(0x31, 0.0))
     right = (axes.get(0x32, axes.get(0x33, 0.0)), axes.get(0x35, axes.get(0x34, 0.0)))
-    if not axes and not buttons:
+    if not layout.fields:
         return None
     return HidSample("generic", "pro", int(buttons), left, right, None, None)
 
