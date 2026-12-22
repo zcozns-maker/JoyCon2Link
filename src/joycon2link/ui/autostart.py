@@ -45,7 +45,7 @@ def apply_start_with_windows(enabled: bool, executable: str | None = None) -> st
         if enabled:
             command = startup_command(exe)
             winreg.SetValueEx(key, VALUE_NAME, 0, winreg.REG_SZ, command)
-            return "JoyCon2Link will start with Windows."
+            return "UCL will start with Windows."
         try:
             winreg.DeleteValue(key, VALUE_NAME)
         except OSError:

@@ -70,7 +70,7 @@ def plan(target, app, player, cfg, rows):
     steps = [f"{target.system} / {app}    P{player}"]
     live = [r for r in rows if r["connected"]]
     if not live:
-        steps.append("No connected JC2L input. Wake your controller or check native input separately.")
+        steps.append("No connected UCL input. Wake your controller or check native input separately.")
     if direct:
         steps.append("Lichii Direct selected. Check the matching player in Lichii. Avoid a duplicate virtual binding.")
     else:

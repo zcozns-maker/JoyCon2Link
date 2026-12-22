@@ -189,11 +189,11 @@ class DevicesPage(QWidget):
             self.hub._idle_disconnected.pop(guard_key(address), None)
         if self.hub.on_link_resume:
             self.hub.on_link_resume(address)
-        self.message.setText("Press a button to wake the controller. JC2L is listening.")
+        self.message.setText("Press a button to wake the controller. UCL is listening.")
 
     def remove(self, address, kind, name):
         if QMessageBox.question(self, "Forget controller",
-            f"Remove {name} from JC2L and stop automatic connections? This keeps Windows pairing and calibration.",
+            f"Remove {name} from UCL and stop automatic connections? This keeps Windows pairing and calibration.",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No) == QMessageBox.Yes:
             forget(self.hub, address, kind)
             self.refresh()

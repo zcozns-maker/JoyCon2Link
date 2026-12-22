@@ -82,7 +82,7 @@ def forget(hub, addr, transport):
         hub.save_config_now()
     if ble and hub.on_link_release:
         hub.release_link(addr)
-    hub.note("Removed from JC2L. Operating system pairing was left intact.")
+    hub.note("Removed from UCL. Operating system pairing was left intact.")
 
 
 def saved_host(cfg, address):

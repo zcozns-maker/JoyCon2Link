@@ -316,7 +316,7 @@ def run(argv: list[str] | None = None) -> int:
 
     if "--help" in argv or "-h" in argv:
         print(
-            "JoyCon2Link\n"
+            "UCL (Universal Controller Link)\n"
             "  python -m joycon2link              window and system tray\n"
             "  python -m joycon2link --minimized  start in the tray\n"
             "  python -m joycon2link --console    text UI, no window\n"
@@ -341,8 +341,8 @@ def run(argv: list[str] | None = None) -> int:
         if not handle:
             raise ctypes.WinError(ctypes.get_last_error())
         if ctypes.get_last_error() == 183:
-            ctypes.windll.user32.MessageBoxW(None, "JoyCon2Link is already running. Open it from the system tray.",
-                                            "JoyCon2Link", 0x40)
+            ctypes.windll.user32.MessageBoxW(None, "UCL or JoyCon2Link is already running. Open it from the system tray.",
+                                            "UCL", 0x40)
             return 0
     hub = Hub(cfg)
 

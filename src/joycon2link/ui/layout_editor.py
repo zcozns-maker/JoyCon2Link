@@ -19,7 +19,7 @@ class LayoutEditor(QDialog):
         self.setWindowTitle("Button layout")
         self.hub, self.address = hub, address
         box = QVBoxLayout(self)
-        hint = QLabel("Changes apply to this pad across JC2L outputs and shortcuts. "
+        hint = QLabel("Changes apply to this pad across UCL outputs and shortcuts. "
                       "Triggers keep their analog values. Save Original to reset.")
         hint.setWordWrap(True)
         box.addWidget(hint)

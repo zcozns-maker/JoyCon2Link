@@ -2,7 +2,7 @@
 
 Empty means off. On Windows the binding is RegisterHotKey, so it still fires
 when the window is in the tray. Elsewhere the same text is an application
-shortcut while JoyCon2Link is focused.
+shortcut while UCL is focused.
 """
 
 from __future__ import annotations
@@ -55,7 +55,7 @@ def register_win_hotkey(hwnd: int, spec: str) -> str:
         unregister_win_hotkey(hwnd)
         return ""
     if sys.platform != "win32" or not hwnd:
-        return "Layout hotkey works while JoyCon2Link is focused."
+        return "Layout hotkey works while UCL is focused."
     import ctypes
 
     modifiers, vk = parsed

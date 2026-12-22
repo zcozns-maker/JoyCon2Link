@@ -147,7 +147,7 @@ class CompanionDialog(QDialog):
         self.completed = False
         self.refresh()
         self.message.setText(f"Direct {version} removed. To undo, rename {backup} back to {version}. "
-                             "For stock Lichii, turn off Direct in JC2L and restart.")
+                             "For stock Lichii, turn off Direct in UCL and restart.")
 
     def open_folder(self):
         path = self.versions.currentData()
@@ -168,7 +168,7 @@ class CompanionDialog(QDialog):
     def success(self, path):
         self.completed = True
         self.refresh()
-        self.message.setText(f"Installed {path}\nOpen the folder and run lichii.exe. Enable Direct in JC2L and in Lichii under Controls → Advanced, then restart Lichii.")
+        self.message.setText(f"Installed {path}\nOpen the folder and run lichii.exe. Enable Direct in UCL and in Lichii under Controls → Advanced, then restart Lichii.")
 
     def finished_download(self):
         self.remove.setEnabled(bool(self.versions.count()))

@@ -52,8 +52,8 @@ class Ports(QDialog):
                 return
         try:
             if restore:
-                file, _ = QFileDialog.getOpenFileName(self, "Choose JC2L backup",
-                    str(self.path.parent), "JC2L backups (*.jc2l-*.bak)")
+                file, _ = QFileDialog.getOpenFileName(self, "Choose UCL backup",
+                    str(self.path.parent), "UCL backups (*.jc2l-*.bak)")
                 if not file:
                     return
                 change = restore_preview(self.path, file)

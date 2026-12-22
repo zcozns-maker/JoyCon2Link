@@ -741,7 +741,7 @@ class SettingsPage(QWidget):
         self.direct_rumble = QCheckBox("Rumble from Lichii Direct games")
         self.direct_rumble.setChecked(getattr(cfg, "direct_rumble", True))
         self.direct_rumble.setToolTip(
-            "Lichii sends game rumble back over Lichii Direct and JoyCon2Link plays it on the matching "
+            "Lichii sends game rumble back over Lichii Direct and UCL plays it on the matching "
             "Joy-Con 2. Lichii's per-player vibration strength still applies. Needs the Lichii Direct "
             "build with rumble; older Lichii builds just send none."
         )
@@ -749,8 +749,8 @@ class SettingsPage(QWidget):
         self.hide_joycons = QCheckBox("Hide Joy-Cons from other apps (Steam-friendly)")
         self.hide_joycons.setChecked(cfg.hide_joycons)
         self.hide_joycons.setToolTip(
-            "Uses HidHide so Steam and other apps only see JoyCon2Link's virtual Xbox pad. "
-            "Steam Input can stay on. Undone when JoyCon2Link exits."
+            "Uses HidHide so Steam and other apps only see UCL's virtual Xbox pad. "
+            "Steam Input can stay on. Undone when UCL exits."
         )
         self.hide_status = QLabel(self._hide_text())
         self.hide_status.setWordWrap(True)
@@ -938,7 +938,7 @@ class SettingsPage(QWidget):
         self.mode_hold.setToolTip(
             "How long SL+SR must be held on one Joy-Con before the grip switches "
             "between one combined pad and the saved game profile. "
-            "JoyCon2Link cannot read the SYNC button, so this is the closest thing."
+            "UCL cannot read the SYNC button, so this is the closest thing."
         )
         self.mode_buttons = QComboBox()
         for label, value in (("SL+SR", "sl+sr"), ("Capture / C", "capture"), ("Stick click", "stick")):
@@ -1204,7 +1204,7 @@ class MainWindow(QMainWindow):
         title = QLabel(f"{product_name()}")
         title.setObjectName("title")
         subtitle = QLabel(
-            "Independent project, not affiliated with Nintendo. "
+            "Universal Controller Link. Independent project, not affiliated with Nintendo. "
             "Joy-Con is named only to identify the hardware."
         )
         subtitle.setObjectName("subtle")
@@ -1482,7 +1482,7 @@ class MainWindow(QMainWindow):
         message = self.hub.take_layout_message()
         if message:
             self.tray.showMessage(
-                "JoyCon2Link",
+                "UCL",
                 message,
                 QSystemTrayIcon.MessageIcon.Information,
                 2000,
@@ -1697,7 +1697,7 @@ class MainWindow(QMainWindow):
             event.ignore()
             self.hide()
             self.tray.showMessage(
-                "JoyCon2Link",
+                "UCL",
                 "Still running. Right-click the tray icon to quit.",
                 QSystemTrayIcon.MessageIcon.Information,
                 2500,
@@ -1717,12 +1717,12 @@ class MainWindow(QMainWindow):
         QApplication.quit()
 
     def restart_now(self) -> None:
-        """Start a replacement JoyCon2Link that waits for this one, then quit."""
+        """Start a replacement UCL that waits for this one, then quit."""
 
         from joycon2link.ui.restart import launch_replacement
 
         if not launch_replacement():
-            self.hub.set_banner("Could not restart automatically. Quit from the tray and start JoyCon2Link again.")
+            self.hub.set_banner("Could not restart automatically. Quit from the tray and start UCL again.")
             return
         self.shutdown()
 
@@ -1741,7 +1741,7 @@ class EmulatorHelp(QDialog):
         host = f"{cfg.dsu_host}:{cfg.dsu_port}"
         motion = "left Joy-Con" if cfg.dual_motion == "left" else "right Joy-Con"
         text = QLabel(
-            "Close Lichii before applying. JoyCon2Link installs profiles for Dual, Sideways, "
+            "Close Lichii before applying. UCL installs profiles for Dual, Sideways, "
             "and Upright, then sets up P1 and P2 for your current grip. It backs up Lichii's "
             "settings before changing the active bindings.\n\n"
             f"Manual setup for other emulators uses virtual pad 1 or 2 and DSU {host}. "
@@ -1769,7 +1769,7 @@ class EmulatorHelp(QDialog):
                 widget.setVisible(is_lichii)
             text.setText(original if is_lichii else
                 f"{name} • Manual setup (experimental)\n\n"
-                "Turn off Lichii Direct in JC2L and use the virtual gamepad output. "
+                "Turn off Lichii Direct in UCL and use the virtual gamepad output. "
                 "In the emulator's Controls page select the virtual pad for each player. "
                 f"Enable the Cemuhook UDP motion provider at {host} and bind each motion slot. "
                 "Test tilt and reconnect before starting a game. Use only one input per pad. "

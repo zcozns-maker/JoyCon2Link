@@ -42,10 +42,10 @@ def match_state():
     if level is None:
         return pid, "Steam privilege level unavailable.", False
     if level == is_elevated():
-        return pid, "Steam and JC2L have matching privileges.", False
+        return pid, "Steam and UCL have matching privileges.", False
     if level:
         return pid, "Steam is elevated. Joy-Con Home may not open the overlay.", True
-    return pid, "JC2L is elevated and Steam is running normally.", False
+    return pid, "UCL is elevated and Steam is running normally.", False
 
 
 def privilege_settings(form, hub, parent):
@@ -97,7 +97,7 @@ def monitor(window):
         if cfg.steam_privilege == "ask" or any(x.connected for x in list(window.hub.controllers.values())):
             dialog = QMessageBox(window)
             dialog.setWindowTitle("Steam overlay")
-            dialog.setText(message + " Restart JC2L as administrator? Controllers will disconnect briefly.")
+            dialog.setText(message + " Restart UCL as administrator? Controllers will disconnect briefly.")
             remember = QCheckBox("Remember my choice")
             dialog.setCheckBox(remember)
             dialog.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
@@ -114,7 +114,7 @@ def monitor(window):
         if restart_elevated():
             window.shutdown()
         else:
-            window.hub.set_banner("Restart cancelled or unavailable. JC2L is still running normally.")
+            window.hub.set_banner("Restart cancelled or unavailable. UCL is still running normally.")
     window._steam_timer = QTimer(window)
     window._steam_timer.timeout.connect(check)
     window._steam_timer.start(5000)

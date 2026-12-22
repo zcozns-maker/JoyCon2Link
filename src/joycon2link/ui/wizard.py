@@ -52,7 +52,7 @@ class SetupWizard(QDialog):
         super().__init__(parent)
         self.hub = hub
         self.first_run = first_run
-        self.setWindowTitle("Set up JoyCon2Link")
+        self.setWindowTitle("Set up UCL")
         self.resize(760, 660)
         self._page = 0
         self._choice = hub.cfg.backend
@@ -129,7 +129,7 @@ class SetupWizard(QDialog):
         self.bluetooth_settings.clicked.connect(
             lambda: QDesktopServices.openUrl(QUrl("ms-settings:bluetooth"))
         )
-        self.direct = QCheckBox("Enable JoyCon2Link Direct output")
+        self.direct = QCheckBox("Enable UCL Direct output")
         self.direct.setChecked(hub.cfg.lichii_direct or hub.direct is not None)
         self.driver_setup = QPushButton("Set up dedicated adapter with Zadig")
         self.driver_setup.clicked.connect(self._driver_setup)
@@ -213,8 +213,8 @@ class SetupWizard(QDialog):
             ("Pair your controllers", guide, False),
             (
                 "Connect to Lichii",
-                "For a Lichii build with JoyCon2Link Direct support, turn on Direct below and "
-                "enable JoyCon2Link Direct in Lichii’s Controls → Advanced settings. Restart Lichii "
+                "For a Lichii build with UCL Direct support, turn on Direct below and "
+                "enable UCL Direct (formerly JoyCon2Link Direct) in Lichii’s Controls → Advanced settings. Restart Lichii "
                 "and select the Direct input device.\n\n"
                 "For other builds, leave Direct off and use Emulator setup from the main window "
                 "to configure the Xbox pad and DSU motion. If you use the Xbox pad, install ViGEmBus.\n\n"
@@ -310,7 +310,7 @@ class SetupWizard(QDialog):
         self.direct.setChecked(True)
         QMessageBox.information(
             self, "Lichii Direct installed",
-            f"Open {executable}. Enable JoyCon2Link Direct in Controls → Advanced, then restart Lichii.",
+            f"Open {executable}. Enable UCL Direct in Controls → Advanced, then restart Lichii.",
         )
 
     def _next(self) -> None:
@@ -352,7 +352,7 @@ class SetupWizard(QDialog):
         if after == before:
             self.hub.set_banner(f"Setup saved. {direct_text}")
             return
-        self.hub.set_banner("Setup saved. Restart JoyCon2Link to use the new Bluetooth connection. "
+        self.hub.set_banner("Setup saved. Restart UCL to use the new Bluetooth connection. "
                             + direct_text)
         self._ask_restart(direct_text)
 
@@ -366,8 +366,8 @@ class SetupWizard(QDialog):
         # non-blocking: the wizard can close while the question stays up.
         box = QMessageBox(owner if owner is not None else self)
         box.setIcon(QMessageBox.Icon.Warning)
-        box.setWindowTitle("Restart JoyCon2Link")
-        box.setText("Restart JoyCon2Link to use the new Bluetooth connection.")
+        box.setWindowTitle("Restart UCL")
+        box.setText("Restart UCL to use the new Bluetooth connection.")
         box.setInformativeText(direct_text + " The Joy-Cons reconnect after the restart.")
         now = box.addButton("Restart now", QMessageBox.ButtonRole.AcceptRole)
         box.addButton("Later", QMessageBox.ButtonRole.RejectRole)
@@ -390,7 +390,7 @@ def _guide(choice: str) -> str:
         return (
             "If Auto picks Windows Bluetooth, open Windows Bluetooth settings. Hold SYNC "
             "on one Joy-Con until its lights cycle, then add it. Repeat for the other.\n\n"
-            "If Auto picks a dedicated adapter, use Pair in JoyCon2Link and hold SYNC on "
+            "If Auto picks a dedicated adapter, use Pair in UCL and hold SYNC on "
             "one controller at a time. The main window shows the active connection."
         )
     if choice == "winrt":

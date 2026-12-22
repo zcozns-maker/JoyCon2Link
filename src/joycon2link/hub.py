@@ -508,8 +508,8 @@ class Hub:
         self.mode_gesture.hold_s = cfg.mode_hold_s
         self.mode_gesture.buttons = cfg.mode_hold_buttons
         if dsu_endpoint_changed:
-            self.note("DSU port saved. Restart JoyCon2Link to bind the new port.")
-            self.set_banner("DSU port saved. Restart JoyCon2Link to bind the new port.")
+            self.note("DSU port saved. Restart UCL to bind the new port.")
+            self.set_banner("DSU port saved. Restart UCL to bind the new port.")
         else:
             self.note("settings applied")
 
