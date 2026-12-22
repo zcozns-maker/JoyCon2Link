@@ -56,7 +56,12 @@ class NativeMonitor:
                 state = Reading()
                 status = self.dll.sample_pad(self.handle, i, c.byref(state))
                 if status:
-                    keys = button_names(state.buttons, "Menu View A B X Y Up Down Left Right LB RB LS RS")
+                    from joycon2link.input.legends import legends, detect
+                    row = dict(vendor=state.vid, product=state.pid, address="sdl:native")
+                    labels = legends(row, "xbox" if detect(row) == "generic" else detect(row))
+                    order = "PLUS MINUS A B X Y UP DOWN LEFT RIGHT L R STICK_L STICK_R"
+                    keys = "  ".join(labels[key] for i, key in enumerate(order.split())
+                                     if state.buttons & (1 << i)) or "-"
                     lt, rt, x, y, u, v = state.axes
                     yield (f"GameInput {i+1}   {state.vid:04X}:{state.pid:04X}   {keys}\n"
                            f"L {x:+.2f} {y:+.2f}    R {u:+.2f} {v:+.2f}    LT {lt:.2f}   RT {rt:.2f}")

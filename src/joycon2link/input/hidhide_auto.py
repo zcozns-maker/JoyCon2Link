@@ -320,7 +320,7 @@ class HidHideManager:
                 if text == "ok":
                     self.update_needed = False
                     self.setup_runs += 1
-                    return "Hiding is set up. JoyCon2Link can now hide the Joy-Cons without asking again."
+                    return "Hiding is set up. UCL can now hide the Joy-Cons without asking again."
                 return f"Setup failed: {text}"
             self.sleep(0.5)
         return "Setup is still running; check again in a moment."

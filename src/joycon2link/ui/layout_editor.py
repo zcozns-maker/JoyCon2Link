@@ -1,5 +1,5 @@
 """Device-specific button layout editor. Only Save changes live input."""
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QSettings, Qt
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QComboBox, QGridLayout, QLabel,
                                QDialogButtonBox, QMessageBox, QPushButton)
 from joycon2link.input.layouts import KEYS, PRESETS, device_key, load_layouts, save_layout
@@ -41,7 +41,10 @@ class LayoutEditor(QDialog):
                 field.addItem(names.get(dest, dest), dest)
             field.setAccessibleName("Output for " + names[name])
             self.fields[name] = field
-            grid.addWidget(QLabel(names[name]), row, col*2)
+            label = QLabel()
+            label.setTextFormat(Qt.PlainText)
+            label.setText(names[name])
+            grid.addWidget(label, row, col*2)
             grid.addWidget(field, row, col*2+1)
         box.addLayout(grid)
         current = hub.pad_layouts.get(device_key(address))

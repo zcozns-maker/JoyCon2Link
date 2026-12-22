@@ -16,7 +16,7 @@ VIGEM_URL = "https://github.com/nefarius/ViGEmBus/releases"
 HIDHIDE_URL = "https://github.com/nefarius/HidHide/releases"
 
 DISCLAIMER = (
-    "JoyCon2Link is an independent project. It is not affiliated with, "
+    "UCL (Universal Controller Link) is an independent project. It is not affiliated with, "
     "endorsed by, or supported by Nintendo. Controller names are used only "
     "to say which hardware the program talks to."
 )

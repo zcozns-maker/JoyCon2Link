@@ -24,7 +24,7 @@ def create_device():
     axes = [(code, AbsInfo(0, -32767, 32767, 0, 0, 0)) for code in (0, 1, 3, 4)]
     axes += [(code, AbsInfo(0, 0, 255, 0, 0, 0)) for code in (2, 5)]
     axes += [(code, AbsInfo(0, -1, 1, 0, 0, 0)) for code in (16, 17)]
-    return UInput({1: list(BUTTONS.values()), 3: axes}, name="JoyCon2Link Gamepad",
+    return UInput({1: list(BUTTONS.values()), 3: axes}, name="UCL Gamepad",
                   vendor=0x045e, product=0x028e, version=0x0114, bustype=3)
 
 

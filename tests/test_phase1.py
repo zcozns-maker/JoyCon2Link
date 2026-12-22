@@ -94,6 +94,7 @@ def test_sdl_hotplug_and_forget(monkeypatch):
     from unittest.mock import Mock
     from joycon2link.input import sdl
     hub = Hub(AppConfig())
+    hub.cfg.sdl_enabled = True
     reader = sdl.SDLReader(hub)
     api = reader.api = Mock()
     monkeypatch.setattr(sdl, "ids", lambda _: [4])

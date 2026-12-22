@@ -13,7 +13,7 @@ import time
 
 from joycon2link.config import resource_root
 from joycon2link.devices import remember_pad
-from joycon2link.input.hid_allow import admit_hid, is_virtual_instance
+from joycon2link.input.routes import owner
 from joycon2link.protocol.report import Button
 from joycon2link.protocol.ids import Model
 from joycon2link.protocol.motion import MotionSample
@@ -26,15 +26,7 @@ KEYS = (Button.A, Button.B, Button.X, Button.Y, Button.MINUS, Button.HOME, Butto
 
 
 def eligible(cfg, vid, pid, path, name):
-    # A virtual Xbox pad is indistinguishable from some physical Xbox pads.
-    # Leave Xbox/IG collections native rather than re-emulating them.
-    if not path or not vid or vid == 0x045e or is_virtual_instance(path):
-        return False
-    if any(x in (name + " " + path).lower() for x in ("virtual", "vigem", "joycon2link", "uinput", "vxbox")):
-        return False
-    if (vid, pid) in ((0x054c, 0x05c4), (0x057e, 0x2066), (0x057e, 0x2067)):
-        return False
-    return not (cfg.hid_enable and admit_hid(vid, pid, path, extra=cfg.hid_allow)[0])
+    return owner(cfg, vid, pid, path, name) == 'sdl'
 
 
 def stick(x, y, dead):

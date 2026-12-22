@@ -51,7 +51,7 @@ class LichiiMappings:
         self.guid = IPv4Address(self.host).packed.hex().zfill(32)
         self.dual_slots = dual_motion_slots(cfg.right_slot, cfg.left_slot, cfg.dual_motion)
         if set(self.dual_slots.values()) - set(range(4)) or len(set(self.dual_slots.values())) != 2:
-            raise ValueError("Lichii needs two distinct JoyCon2Link motion slots between 0 and 3.")
+            raise ValueError("Lichii needs two distinct UCL motion slots between 0 and 3.")
         server = f"{self.host}:{self.port}"
         self.servers = servers if server in servers else [*servers, server]
         # Lichii indexes four pads per server in the configured order.

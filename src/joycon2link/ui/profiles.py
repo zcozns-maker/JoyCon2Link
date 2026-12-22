@@ -2,9 +2,9 @@
 import json
 from PySide6.QtCore import QSettings, Qt, QTimer
 from PySide6.QtWidgets import (QWidget, QLabel, QVBoxLayout, QHBoxLayout, QComboBox,
-                               QPushButton, QLineEdit, QMessageBox, QInputDialog)
+                               QPushButton, QMessageBox, QInputDialog)
 from joycon2link.input.layouts import device_key
-from joycon2link.input.legends import BASE, FAMILIES, detect, legends, held, capabilities
+from joycon2link.input.legends import FAMILIES, detect, legends, held, capabilities
 from joycon2link.protocol.report import Button
 
 

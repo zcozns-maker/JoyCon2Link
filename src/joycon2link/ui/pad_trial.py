@@ -98,7 +98,7 @@ class PadTrial(QDialog):
             self.results.setPlainText(text)
 
     def copy_results(self):
-        QApplication.clipboard().setText(json.dumps(self.reports(), indent=2))
+        QApplication.clipboard().setText(json.dumps(self.reports(), indent=2, ensure_ascii=False))
 
 
 def open_trial(parent):

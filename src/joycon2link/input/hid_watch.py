@@ -17,6 +17,7 @@ import time
 from joycon2link.config import AppConfig
 from joycon2link.hub import Hub
 from joycon2link.input.hid_allow import admit_hid
+from joycon2link.input.routes import owner
 from joycon2link.input.hid_parse import (
     SWITCH_VID,
     parse_hid,
@@ -107,8 +108,12 @@ class HidWatcher:
         for device in found:
             if device.ident in self.cfg.ignored_devices:
                 continue
-            if device.vendor == 0x057E and device.product in (0x2066, 0x2067):
-                continue  # GripWatcher owns USB Joy-Con 2, never send Switch 1 setup
+            route = owner(self.cfg, device.vendor, device.product, device.path, device.product_name)
+            if route != "hid":
+                if route != "grip" and device.ident not in self._skip_noted:
+                    _, reason = admit_hid(device.vendor, device.product, device.path, extra=self.cfg.hid_allow)
+                    self._skip(device, reason or f"owned by {route}")
+                continue
             allowed, reason = admit_hid(
                 device.vendor,
                 device.product,
@@ -402,8 +407,12 @@ class HidWatcher:
         for device in found:
             if device.ident in self.cfg.ignored_devices:
                 continue
-            if device.vendor == 0x057E and device.product in (0x2066, 0x2067):
-                continue  # GripWatcher owns USB Joy-Con 2, never send Switch 1 setup
+            route = owner(self.cfg, device.vendor, device.product, device.path, device.product_name)
+            if route != "hid":
+                if route != "grip" and device.ident not in self._skip_noted:
+                    _, reason = admit_hid(device.vendor, device.product, device.path, extra=self.cfg.hid_allow)
+                    self._skip(device, reason or f"owned by {route}")
+                continue
             allowed, reason = admit_hid(
                 device.vendor,
                 device.product,

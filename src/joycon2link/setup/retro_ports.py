@@ -93,7 +93,7 @@ def restore_preview(path, backup):
     name = re.fullmatch(re.escape(path.name) + r"\.jc2l-[a-f0-9]{32}-([a-f0-9]{64})-([a-f0-9]{64})\.bak", backup.name)
     if (not name or backup.parent != path.parent or backup.is_symlink()
             or not backup.is_file() or backup.stat().st_size > 4_194_304):
-        raise ValueError("Choose a JC2L backup beside this file.")
+        raise ValueError("Choose a UCL or JC2L backup beside this file.")
     previous = backup.read_bytes()
     if digest(previous) != name[1] or digest(current) != name[2]:
         raise ValueError("Backup or active settings have changed. Automatic restore stopped.")
