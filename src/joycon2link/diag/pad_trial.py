@@ -48,7 +48,7 @@ class Trial:
         self.online = up
         if not up:
             return
-        self.seen |= int(row["buttons"])
+        self.seen |= int(row.get("physical_buttons", row["buttons"]))
         for i, v in enumerate((*row["left_stick"], *row["right_stick"])):
             self.axes[i] = max(self.axes[i], abs(v))
         for i, v in enumerate(row["triggers"]):

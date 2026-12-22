@@ -20,7 +20,8 @@ class XState(c.Structure):
 
 
 def button_names(bits, keys):
-    return " ".join(k for i, k in enumerate(keys.split()) if bits & (1 << i) and k != "-") or "—"
+    names = {"LS":"L Stick Click", "RS":"R Stick Click"}
+    return " ".join(names.get(k, k) for i, k in enumerate(keys.split()) if bits & (1 << i) and k != "-") or "—"
 
 
 class NativeMonitor:

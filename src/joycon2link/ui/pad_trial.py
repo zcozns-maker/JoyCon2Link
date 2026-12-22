@@ -12,6 +12,7 @@ class PadTrial(QDialog):
         self.hub = hub
         self.trial = None
         self.history = []
+        self.names = {}
         self.setWindowTitle("Compare controllers")
         self.resize(650, 520)
         layout = QVBoxLayout(self)
@@ -56,7 +57,7 @@ class PadTrial(QDialog):
         if self.trial:
             self.timer.stop()
             self.tick()
-            self.history = [*self.history[-1:], self.trial.report(time.monotonic())]
+            self.history = [*self.history[-1:], self.report()]
             self.trial = None
             self.toggle.setText("Start comparison")
             self.refresh.setEnabled(True)
@@ -66,6 +67,8 @@ class PadTrial(QDialog):
             return
         for row in self.hub.snapshot().controllers:
             if row["connected"] and identity(row) == self.pads.currentData():
+                from .profiles import names_for
+                self.names = names_for(self.hub, row)
                 self.trial = Trial.begin(row, time.monotonic())
                 self.toggle.setText("Stop")
                 self.refresh.setEnabled(False)
@@ -81,8 +84,13 @@ class PadTrial(QDialog):
             self.trial.observe(self.hub.snapshot().controllers)
             self.render()
 
+    def report(self):
+        report = self.trial.report(time.monotonic())
+        report["buttons"] = [self.names.get(name, name) for name in report["buttons"]]
+        return report
+
     def reports(self):
-        return [*self.history[-1:], self.trial.report(time.monotonic())] if self.trial else self.history
+        return [*self.history[-1:], self.report()] if self.trial else self.history
 
     def render(self):
         text = "\n\n".join(summary(r) for r in self.reports())

@@ -62,10 +62,12 @@ class TuningDialog(QDialog):
         self.target.addItem("Virtual right stick (Manual)", "stick")
         self.target.setCurrentIndex(self.target.findData(cfg.target))
         form.addRow("Output", self.target)
+        from .profiles import names_for
+        names = names_for(hub, info)
         def buttons(value):
             box = QComboBox()
             for name in ("ZL","ZR","L","R","STICK_L","STICK_R","PLUS","MINUS","A","B","X","Y"):
-                box.addItem(name, int(Button[name]))
+                box.addItem(names[name], int(Button[name]))
             box.setCurrentIndex(box.findData(int(value)))
             return box
         self.hold, self.center = buttons(cfg.hold), buttons(cfg.center)

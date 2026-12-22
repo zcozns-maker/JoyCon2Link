@@ -34,8 +34,9 @@ def test_pages_and_checkmarks(app, monkeypatch):
     assert product_name("0.2.5") == "UCL Stable 0.2.5"
     assert win.windowTitle() == product_name(__version__)
     assert any(label.text() == win.windowTitle() for label in win.findChildren(QLabel))
-    assert [win.tabs.tabText(i) for i in range(4)] == ["Controllers", "Settings", "Reporting", "Help"]
-    for i in (2, 3, 1, 0):
+    assert [win.tabs.tabText(i) for i in range(win.tabs.count())] == [
+        "Home", "Devices", "Profiles", "Emulators", "Performance", "Settings", "Reporting", "Help"]
+    for i in (2, 3, 4, 5, 6, 7, 1, 0):
         win.tabs.setCurrentIndex(i)
         win.grab()
     box = QCheckBox("Test")

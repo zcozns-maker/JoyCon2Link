@@ -72,7 +72,11 @@ class ViewState:
 def view_state(info: dict) -> ViewState:
     """Buttons light up, analog triggers fill, sticks keep a deadzone ring."""
 
-    pressed = frozenset(str(name) for name in (info.get("buttons_down") or ()))
+    if "physical_buttons" in info:
+        from joycon2link.protocol.report import Button
+        pressed = frozenset(b.name for b in Button if int(b) & info["physical_buttons"])
+    else:
+        pressed = frozenset(str(name) for name in (info.get("buttons_down") or ()))
     deadzone = float(info.get("deadzone") if info.get("deadzone") is not None else 0.06)
     triggers = info.get("triggers") or (0.0, 0.0)
     trigger_l = _clamp(triggers[0] if len(triggers) > 0 else 0.0)

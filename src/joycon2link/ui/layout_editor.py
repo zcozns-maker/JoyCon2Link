@@ -29,15 +29,19 @@ class LayoutEditor(QDialog):
         self.presets.setPlaceholderText("Choose a starting layout")
         self.presets.textActivated.connect(lambda name: self.fill(PRESETS[name]))
         box.addWidget(self.presets)
+        from .profiles import names_for
+        info = next((r for r in hub.snapshot().controllers if r["address"] == address), {"address": address})
+        names = names_for(hub, info)
         grid = QGridLayout()
         self.fields = {}
         for i, name in enumerate(KEYS):
             col, row = divmod(i, 9)
             field = QComboBox()
-            field.addItems([*KEYS, "Off"])
-            field.setAccessibleName("Output for " + name)
+            for dest in (*KEYS, "Off"):
+                field.addItem(names.get(dest, dest), dest)
+            field.setAccessibleName("Output for " + names[name])
             self.fields[name] = field
-            grid.addWidget(QLabel(name), row, col*2)
+            grid.addWidget(QLabel(names[name]), row, col*2)
             grid.addWidget(field, row, col*2+1)
         box.addLayout(grid)
         current = hub.pad_layouts.get(device_key(address))
@@ -49,10 +53,10 @@ class LayoutEditor(QDialog):
 
     def fill(self, mapping):
         for name, field in self.fields.items():
-            field.setCurrentText(mapping.get(name, name))
+            field.setCurrentIndex(field.findData(mapping.get(name, name)))
 
     def save(self):
-        mapping = {k: v.currentText() for k, v in self.fields.items()}
+        mapping = {k: v.currentData() for k, v in self.fields.items()}
         try:
             layout = save_layout(store(), self.address, mapping)
         except OSError as e:

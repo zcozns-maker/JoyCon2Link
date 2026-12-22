@@ -91,6 +91,7 @@ class LiveController:
     left_stick: StickCalibrator = field(default_factory=StickCalibrator)
     right_stick: StickCalibrator = field(default_factory=StickCalibrator)
     last_buttons: int = 0
+    physical_buttons: int = 0
     last_left: tuple[float, float] = (0.0, 0.0)
     last_right: tuple[float, float] = (0.0, 0.0)
     last_motion: MotionSample | None = None
@@ -1044,7 +1045,7 @@ class Hub:
             live.last_mouse = None
             live.optical_window.clear()
             live.dsu_slot = None
-            live.last_buttons = 0
+            live.last_buttons = live.physical_buttons = 0
             live.grip_report_state = None
             live.output_buttons = None
             live.last_left = live.last_right = (0.0, 0.0)
@@ -1095,7 +1096,7 @@ class Hub:
                     if (live.last_buttons ^ int(report.buttons)) & int(button):
                         log.info("%s: %s %s", address, button.name,
                                  "pressed" if report.buttons & button else "released")
-            live.last_buttons = int(report.buttons)
+            live.last_buttons = live.physical_buttons = int(report.buttons)
             live.grip_switch.hold_s = self.mode_gesture.hold_s
             live.grip_switch.buttons = self.cfg.mode_hold_buttons
             collision = (self.direct is not None and self.local_shortcuts_enabled("mouse") and self.cfg.mouse_policy != "off"
@@ -1754,6 +1755,7 @@ class Hub:
             live.product = product or live.product
             if not live.vendor:
                 live.vendor, live.product = _hid_ids(address)
+            live.physical_buttons = int(buttons)
             if self.pad_layouts:
                 if address not in self._layout_keys:
                     from joycon2link.input.layouts import device_key
@@ -2104,6 +2106,7 @@ class Hub:
                         "right_stick": live.last_right,
                         "sideways_note": self._sideways_note(live),
                         "buttons": live.last_buttons,
+                        "physical_buttons": live.physical_buttons,
                         "battery_mv": live.battery_mv,
                         "charging_state": live.charging_state,
                         "detail": "Sleeping" if live.idle_sleeping else live.detail,

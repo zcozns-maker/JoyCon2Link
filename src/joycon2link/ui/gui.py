@@ -308,6 +308,11 @@ class ControllerCard(QFrame):
         hid_col.addWidget(self.hid_note)
         self.hid_wrap.hide()
         layout.addWidget(self.hid_wrap)
+        self.physical = QLabel()
+        self.physical.setTextFormat(Qt.TextFormat.PlainText)
+        self.physical.setWordWrap(True)
+        self.physical.setMinimumHeight(22)
+        layout.addWidget(self.physical)
         self._raw_info: dict = {}
 
     def _mode_changed(self) -> None:
@@ -406,6 +411,8 @@ class ControllerCard(QFrame):
             f"P99 {float(info.get('p99_ms') or 0):.1f} ms   "
             f"{info.get('timeouts', 0)} BLE timeouts   {extra}"
         )
+        from .profiles import physical_text
+        self.physical.setText(physical_text(self.hub, info))
         self._raw_info = info
         self.canvas.set_sample(info)
         if self.raw_label.isVisible():
@@ -525,6 +532,11 @@ class _Half(QWidget):
         self.raw_label.setWordWrap(True)
         self.raw_label.hide()
         layout.addWidget(self.raw_label)
+        self.physical = QLabel()
+        self.physical.setTextFormat(Qt.TextFormat.PlainText)
+        self.physical.setWordWrap(True)
+        self.physical.setMinimumHeight(22)
+        layout.addWidget(self.physical)
         self._raw_info: dict = {}
 
     def _mouse_toggled(self, checked: bool) -> None:
@@ -577,6 +589,8 @@ class _Half(QWidget):
         level = battery.split(" · ")[0]
         self.battery.setText(f"🔋\n{level.capitalize() if level != '-' else '—'}")
         self.battery.setToolTip(battery)
+        from .profiles import physical_text
+        self.physical.setText(physical_text(self.hub, info))
         self._raw_info = info
         self.canvas.set_sample(info)
         if self.raw_label.isVisible():
@@ -1179,17 +1193,25 @@ class MainWindow(QMainWindow):
         root = QWidget()
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)
-        self.tabs.addTab(root, "Controllers")
+        self.tabs.addTab(root, "Home")
         self.settings_host = QWidget()
         self.settings_layout = QVBoxLayout(self.settings_host)
-        self.tabs.addTab(self.settings_host, "Settings")
         from joycon2link.ui.support import ReportingPage, HelpPage
-        self.tabs.addTab(ReportingPage(hub), "Reporting")
-        self.tabs.addTab(HelpPage(self._open_setup), "Help")
         from joycon2link.ui.devices_page import DevicesPage
         from joycon2link.input.sdl import attach_sdl
         self.devices_page = DevicesPage(hub, self)
         self.tabs.addTab(self.devices_page, "Devices")
+        from .profiles import Profiles
+        from .console_setup import ConsoleSetup
+        from .pad_trial import PadTrial
+        self.tabs.addTab(Profiles(hub), "Profiles")
+        for dialog, name in ((ConsoleSetup(hub, "Lichii", self), "Emulators"),
+                             (PadTrial(hub, self), "Performance")):
+            dialog.setWindowFlags(Qt.WindowType.Widget)
+            self.tabs.addTab(dialog, name)
+        self.tabs.addTab(self.settings_host, "Settings")
+        self.tabs.addTab(ReportingPage(hub), "Reporting")
+        self.tabs.addTab(HelpPage(self._open_setup), "Help")
         from .layout_editor import attach_layouts
         attach_layouts(hub)
         attach_sdl(self)
@@ -1428,10 +1450,10 @@ class MainWindow(QMainWindow):
         dialog.deleteLater()
 
     def _open_settings(self) -> None:
-        self.tabs.setCurrentIndex(1)
+        self.tabs.setCurrentWidget(self.settings_host)
 
     def _tab_changed(self, index):
-        if index == 1 and not self.settings_layout.count():
+        if self.tabs.widget(index) is self.settings_host and not self.settings_layout.count():
             self.settings_layout.addWidget(SettingsPage(self.hub, self))
 
     def _close_settings(self):
