@@ -63,10 +63,23 @@ BUILDS["0.2.6.dev8"] = (
 
 
 BUILDS["0.2.6.dev9"] = (
-    ("route9", "Software - Direct selection", "Leave Eden and Eglantine on Automatic with unmodified builds. Enable Auto-switch output. Launch each separately. Expect Manual. Close each and check the old route returns."),
-    ("receiver9", "Software - patched receiver", "Only with the matching source patch installed, choose Direct under Emulators for that app. Start the patched emulator and select UCL Direct Dual in Controls. Move a stick. Confirm UCL shows receiver confirmed. Close the emulator and check the previous output returns."),
-    ("pad9", "Hardware - one full pad", "Pick a connected full controller in Direct input. Use the dual device. Press A/B separately, sweep each stick and test the triggers before starting a game. Check tilt on the right motion channel if supported. Unplug while holding a button. Verify it releases. Reconnect and check input returns."),
-    ("pair9", "Hardware - physical hands", "Select Joy-Con hands again. Check both hands in Dual and as Left and Right separately. Test independent tilt, reconnect and release on disconnect. In Lichii also verify mouse, grip buttons and rumble. Reset experimental emulator rules to Automatic after testing."),
+    ("route9", "Software - standard emulator builds",
+     "1. Note the current output. Under Emulators, enable Auto-switch output and choose Automatic for Eden or Eglantine.\n"
+     "2. Launch one standard build. Expect Manual in UCL. Close it and check that the original output returns.\n"
+     "3. Repeat for the other emulator if installed. Record which builds you tried. Skip if neither is installed."),
+    ("receiver9", "Software - patched receiver",
+     "Skip unless you built Eden or Eglantine with the UCL patch.\n"
+     "1. Enable Auto-switch output and choose Direct for that emulator. Start it and select UCL Direct Dual in Controls.\n"
+     "2. Move a stick. Check for receiver confirmed in UCL and matching movement in the emulator. Record which check failed if only one works.\n"
+     "3. Close the emulator. Verify the previous output returns and restore your rule."),
+    ("pad9", "Hardware - full controller reconnect",
+     "1. With Direct active, select a full controller under Emulators > Direct input. Use Dual in the emulator. Check both sticks, face buttons and triggers.\n"
+     "2. Hold a button and disconnect. It should release. If a second controller is connected, press a button on it. It should not take over.\n"
+     "3. Reconnect the original controller. Verify input resumes without reselecting it."),
+    ("pair9", "Hardware - joined and split Joy-Cons",
+     "1. Select Joy-Con hands under Direct input. In Dual, check both sticks control player 1.\n"
+     "2. Choose L = P1, R = P2. Check each player separately, including tilt. Disconnect one hand and check the other still works. Reconnect and return to Dual.\n"
+     "3. In Lichii, test mouse mode outside the grip, then GL/GR in the grip and rumble on each hand. Note any skipped hardware."),
 ) + BUILDS["0.2.6.dev8"]
 
 

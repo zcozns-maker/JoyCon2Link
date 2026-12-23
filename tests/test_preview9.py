@@ -148,3 +148,20 @@ def test_direct_reconnect_keeps_selected_pad(receiver, target):
         assert _PACKET.unpack(receiver.recv(128))[2:4] == (1, 3)
     finally:
         hub.direct.close()
+
+
+@pytest.mark.parametrize("target", ["Eden", "Eglantine"])
+def test_receiver_confirmation_expires_and_recovers(receiver, target, monkeypatch):
+    hub = Hub(AppConfig(), direct=LichiiDirect(target))
+    session = Session(hub)
+    try:
+        session.update(target, "direct")
+        monkeypatch.setattr("time.monotonic", lambda: 100.0)
+        hub.direct.last_ack = 99.75
+        assert "receiver confirmed" in session.update(target, "direct")[0]
+        monkeypatch.setattr("time.monotonic", lambda: 100.75)
+        assert "waiting for receiver" in session.update(target, "direct")[0]
+        hub.direct.last_ack = 100.75
+        assert "receiver confirmed" in session.update(target, "direct")[0]
+    finally:
+        hub.direct.close()
