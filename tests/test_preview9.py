@@ -122,3 +122,29 @@ def test_ble_pad_direct_uses_raw_imu_on_one_channel(model, receiver):
         assert right[9]==pytest.approx(400*GYRO_DPS_PER_LSB/360)
     finally:
         h.direct.close()
+
+@pytest.mark.parametrize("target", TARGETS)
+def test_direct_reconnect_keeps_selected_pad(receiver, target):
+    """A second pad must not take over while the selected controller sleeps."""
+    hub = Hub(AppConfig())
+    feed(hub, "selected")
+    feed(hub, "other")
+    hub.select_direct_source("selected")
+    hub.set_direct_enabled(True, target=target)
+    try:
+        feed(hub, "selected")
+        for side in (0, 1):
+            assert _PACKET.unpack(receiver.recv(128))[2] == side
+        hub.detach("selected", "sleep")
+        for side in (0, 1):
+            assert _PACKET.unpack(receiver.recv(128))[2:4] == (side, 0)
+        feed(hub, "other", motion=False)
+        receiver.settimeout(0.05)
+        with pytest.raises(socket.timeout):
+            receiver.recv(128)
+        receiver.settimeout(0.3)
+        feed(hub, "selected")
+        assert _PACKET.unpack(receiver.recv(128))[2:4] == (0, 1)
+        assert _PACKET.unpack(receiver.recv(128))[2:4] == (1, 3)
+    finally:
+        hub.direct.close()
