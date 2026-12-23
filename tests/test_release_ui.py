@@ -74,6 +74,25 @@ def test_issue_drafts(app):
         assert page.kind.currentText() in title
 
 
+@pytest.mark.parametrize("target", ["Lichii", "Eden", "Eglantine"])
+def test_report_follows_active_route_without_device_address(app, target):
+    from types import SimpleNamespace
+
+    hub = Hub(AppConfig())
+    page = ReportingPage(hub)
+    page.summary.setText("Input")
+    page.details.setPlainText("No motion")
+    assert "| Manual |" in page.draft()[1]
+    hub.direct = SimpleNamespace(target=target)
+    assert f"{target} Direct (Joy-Con hands)" in page.draft()[1]
+    hub.direct_source = "private-device-id"
+    body = page.draft()[1]
+    assert f"{target} Direct (full controller)" in body
+    assert hub.direct_source not in body
+    hub.direct = None
+    assert "| Manual |" in page.draft()[1]
+
+
 def test_dedicated_choices(app, monkeypatch, tmp_path):
     devs = [UsbDev(i, int(k[:4],16), int(k[5:],16), interfaces=(UsbIface(0,224,1,1),))
             for i,k in enumerate(ADAPTERS)]

@@ -90,6 +90,10 @@ class HelpPage(Page):
         play.addWidget(label("Lichii Direct   Enable Direct in both apps, restart, then select the Direct device in Lichii. "
                              "Join or split there. For supported games, choose Game and Automatic in Settings > Mouse."))
         play.addWidget(label("Manual   Choose your grip in Home. Use Emulator setup for virtual gamepads and DSU motion."))
+        play.addWidget(label("Steam overlay with Lichii Direct   With Joy-Con hands and Hand off by focused window "
+                             "enabled, tap Home for Steam or Capture + Home for Lichii. If Home fails, try Shift+Tab "
+                             "at the game menu. If only the keyboard works, try running Steam, UCL and Lichii "
+                             "normally without administrator privileges."))
         recover = self.card("Missing a controller?")
         recover.addWidget(label("Check charge. Press a button, then try Pair and hold SYNC. "
                                 "If a card is stuck, use Disconnect on that card and wake it again. "
@@ -167,7 +171,11 @@ class ReportingPage(Page):
         if not details or (kind == KINDS[0] and not summary) or (kind != KINDS[0] and not adapter):
             self.status.setText("Add details and " + ("a short summary." if kind == KINDS[0] else "your adapter model."))
             return None
-        mode = "Lichii Direct" if self.hub.direct is not None else "Manual"
+        direct = self.hub.direct
+        mode = "Manual"
+        if direct is not None:
+            source = "full controller" if self.hub.direct_source else "Joy-Con hands"
+            mode = f"{direct.target} Direct ({source})"
         body = f"{product_name()} | {mode} | Connection setting: {self.hub.cfg.backend}\n"
         if adapter:
             body += f"Adapter: {adapter}\n"

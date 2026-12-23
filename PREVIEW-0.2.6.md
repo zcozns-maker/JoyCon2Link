@@ -8,6 +8,12 @@ This is a side-by-side test build. Exit Stable from its tray menu before opening
 - Eden and Eglantine have experimental Direct receivers for custom source builds. Keep Automatic for standard releases. See [setup and rollback](integrations/direct/README.md) before selecting Direct.
 - Tests > Build checks covers receiver confirmation, stick and button mapping, motion and disconnects. Please report the controller model, connection, emulator revision and which check failed.
 
+### Steam overlay with Lichii Direct
+
+Launch the game through Steam and wait for the game menu before testing Shift+Tab. With Joy-Con hands and **Hand off by focused window** enabled, tap Home to toggle the Steam overlay. Use Capture + Home for the emulated HOME button.
+
+If Shift+Tab works but Home does nothing, check whether Steam is running as administrator. Matching privileges helped on one test PC. Try launching all three apps normally first. This is a troubleshooting step, and the cause is still unconfirmed.
+
 ## Preview 8
 
 - Settings > Controllers selects Xbox 360 or DS4 for each type of Windows virtual target. Automatic prefers DS4 for DualShock and DualSense, Xbox 360 for others. Existing explicit global DS4, both and disabled preferences are respected. Translation only works on controllers UCL already reads. Native Windows passthrough, Linux uinput and Lichii Direct remain separate.
