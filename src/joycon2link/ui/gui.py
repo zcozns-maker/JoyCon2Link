@@ -410,8 +410,12 @@ class ControllerCard(QFrame):
         self.detail.setText(
             f"{gyro}   gap {float(info.get('max_gap_ms') or 0):.1f} ms   "
             f"P99 {float(info.get('p99_ms') or 0):.1f} ms   "
-            f"{info.get('timeouts', 0)} BLE timeouts   {extra}"
+            f"{info.get('timeouts', 0)} BLE timeouts" + (f"\n{extra}" if extra else "")
         )
+        metrics = self.detail.fontMetrics()
+        wrapped = metrics.boundingRect(0, 0, max(240, self.detail.width()), 10000,
+                                       Qt.TextFlag.TextWordWrap, self.detail.text())
+        self.detail.setMinimumHeight(max(metrics.height() * 2, wrapped.height()) + 8)
         from .profiles import physical_text
         self.physical.setText(physical_text(self.hub, info))
         self._raw_info = info
@@ -492,14 +496,17 @@ class _Half(QWidget):
         self.mouse_box.setToolTip("Send this hand's motion as a desktop mouse")
         self.mouse_box.toggled.connect(self._mouse_toggled)
         head.addWidget(self.mouse_box)
-        head.addWidget(self.state)
         layout.addLayout(head)
+        connection = QHBoxLayout()
+        connection.setSpacing(12)
+        connection.addWidget(self.state)
         self.stats = QLabel("—")
         self.stats.setObjectName("live")
         self.stats.setWordWrap(True)
         self.stats.setMinimumHeight(40)
         self.title.setMinimumHeight(24)
-        layout.addWidget(self.stats)
+        connection.addWidget(self.stats, 1)
+        layout.addLayout(connection)
         self.battery = QLabel("🔋\n—")
         self.battery.setObjectName("batteryStatus")
         self.battery.setAccessibleName("Battery level")
@@ -1653,6 +1660,7 @@ class MainWindow(QMainWindow):
                 self.pair_card = PairCard(self.hub, self._set_mode)
             self.pair_card.show_pair(left, right)
         elif self.pair_card is not None:
+            self.pair_card.hide()
             self.pair_card.deleteLater()
             self.pair_card = None
             self._layout_key = None
@@ -1674,7 +1682,9 @@ class MainWindow(QMainWindow):
                 card.mode.setEnabled(False)
         for key in list(self._cards):
             if key not in seen:
-                self._cards.pop(key).deleteLater()
+                old_card = self._cards.pop(key)
+                old_card.hide()
+                old_card.deleteLater()
                 self._layout_key = None
         self._order = order
         self._place_cards()
@@ -1696,7 +1706,7 @@ class MainWindow(QMainWindow):
             holder.setMinimumHeight(needed)
 
     def _place_cards(self) -> None:
-        width = max(self.card_host.width(), self.width() - 40)
+        width = min(self.card_host.maximumWidth(), self.scroll.viewport().width())
         cols = max(1, width // 480)
         key = (cols, bool(self.pair_card), tuple(getattr(self, "_order", ())))
         if key == self._layout_key:

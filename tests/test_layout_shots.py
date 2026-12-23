@@ -116,3 +116,25 @@ def test_cards_keep_their_aspect_at_three_window_sizes(tmp_path):
         assert window.pair_card is not None
     finally:
         window.shutdown()
+
+
+def test_join_split_sizing_stays_stable():
+    app, window = _window()
+    try:
+        window.show()
+        for mode in ("dual", "l_p1", "r_p1", "dual"):
+            window.hub.set_player_layout(mode)
+            for width, height, _ in SHOTS:
+                window.resize(width, height)
+                for _ in range(5):
+                    window._sync_cards(window.hub.snapshot().controllers)
+                    app.processEvents()
+                assert not _overlaps(window.card_host)
+                cards = list(window._cards.values())
+                assert len({card.x() for card in cards}) <= 2
+                heights = [card.detail.minimumHeight() for card in cards]
+                window._sync_cards(window.hub.snapshot().controllers)
+                app.processEvents()
+                assert heights == [card.detail.minimumHeight() for card in cards]
+    finally:
+        window.shutdown()
