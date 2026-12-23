@@ -201,6 +201,7 @@ class Hub:
         # Bumped whenever Lichii Direct output starts or stops, so the output
         # loop can re-plan the Xbox pad, Steam watch, hand-off and feedback port.
         self.direct_generation = 0
+        self.direct_source = ""
         self._cadence: dict[str, deque[float]] = {}
         self._cadence_seen: dict[str, int] = {}
         self._zl_state: dict[str, tuple[bool, bool]] = {}
@@ -769,7 +770,24 @@ class Hub:
             elif not level and previous and previous[0]:
                 self._feedback_one(address, "rumble", 0)
 
-    def set_direct_enabled(self, enabled: bool) -> str:
+    def select_direct_source(self, address):
+        with self._lock:
+            if address == self.direct_source:
+                return
+            if address:
+                live = self.controllers.get(address)
+                if not live or not live.connected or live.model not in (Model.PRO, Model.GAMECUBE):
+                    raise ValueError("Select a connected full controller.")
+            if self.direct is not None:
+                for side in (0,1):
+                    self.direct.send(side, connected=False)
+                self.direct.last_ack = None
+            self._direct_rumble.clear()
+            self.direct_source = address
+            self.direct_generation += 1
+        self.output_preferences_changed()
+
+    def set_direct_enabled(self, enabled: bool, *, target="Lichii") -> str:
         """Start or stop Lichii Direct output live, without restarting JoyCon2Link.
 
         Returns a short status line. Raises nothing: a socket error leaves Direct
@@ -778,24 +796,25 @@ class Hub:
 
         with self._lock:
             current = self.direct
-            if bool(enabled) == (current is not None):
-                return "Lichii Direct output is already " + ("on" if enabled else "off") + "."
+            if bool(enabled) == (current is not None) and (not enabled or getattr(current,"target","Lichii") == target):
+                return f"{target} Direct output is already " + ("on" if enabled else "off") + "."
             if enabled:
                 try:
-                    self.direct = LichiiDirect()
+                    self.direct = LichiiDirect(target) if target != "Lichii" else LichiiDirect()
                 except OSError as exc:
-                    log.exception("Could not start Lichii Direct output")
-                    return f"Could not start Lichii Direct output: {exc}"
+                    log.exception("Could not start %s Direct output", target)
+                    return f"Could not start {target} Direct output: {exc}"
             else:
                 self.direct = None
             self.direct_generation += 1
+            self.generation += 1
             stopped = list(self._direct_rumble)
             self._direct_rumble.clear()
         if current is not None:
             current.close()
         del stopped  # their players see no entry on the next frame and send a stop
-        text = ("Lichii Direct output on (127.0.0.1:26771). No restart needed." if enabled
-                else "Lichii Direct output off. No restart needed.")
+        text = (f"{target} Direct output on (127.0.0.1:{self.direct.endpoint[1]}). No restart needed." if enabled
+                else "Direct output off. No restart needed.")
         log.info(text)
         self.note(text)
         wake = self.on_output
@@ -876,8 +895,9 @@ class Hub:
         except Exception:
             log.exception("Lichii Direct rumble read failed")
             return
-        for command in commands:
-            self.apply_direct_rumble(command)
+        if not self.direct_source and direct is self.direct:
+            for command in commands:
+                self.apply_direct_rumble(command)
 
     def _decay_rumble(self) -> None:
         """DSU only sends rumble while it wants it, so silence must stop the motor."""
@@ -1029,7 +1049,10 @@ class Hub:
             if live is None:
                 return
             direct = self.direct
-            if direct is not None and live.connected and live.model in (Model.LEFT, Model.RIGHT):
+            if direct is not None and self.direct_source == address:
+                for side in (0,1):
+                    direct.send(side, connected=False)
+            elif not self.direct_source and direct is not None and live.connected and live.model in (Model.LEFT, Model.RIGHT):
                 direct.send(int(live.model is Model.RIGHT), connected=False)
             live.auto_requested = False
             live.mouse_override = None
@@ -1146,7 +1169,10 @@ class Hub:
                 live.last_activity = self.clock()
             live.has_input = True
             direct = self.direct
-            if direct is not None and live.model in (Model.LEFT, Model.RIGHT):
+            if direct is not None and self.direct_source == address and live.model in (Model.PRO, Model.GAMECUBE):
+                direct.send(0, live.last_buttons, live.last_left)
+                direct.send(1, live.last_buttons, live.last_right, report.accel, report.gyro)
+            elif direct is not None and not self.direct_source and live.model in (Model.LEFT, Model.RIGHT):
                 right = live.model is Model.RIGHT
                 focus = self.focus
                 buttons = live.last_buttons
@@ -1302,7 +1328,7 @@ class Hub:
                 return
             names = set(_button_names(live.last_buttons))
             live.mouse_switch.hold_s = self.cfg.mouse_hold_s
-            request = getattr(self.direct, "requested", None)
+            request = None if self.direct_source else getattr(self.direct, "requested", None)
             auto = (self.cfg.mouse_policy == "automatic" and self.cfg.mouse_target == "game"
                     and live.model in (Model.LEFT, Model.RIGHT) and request is not None
                     and request(int(live.model is Model.RIGHT)) is True)
@@ -1351,7 +1377,7 @@ class Hub:
                 live.mouse_held.clear()
                 if sample is None:
                     return
-                if self.focus is None or self.focus.direct_live():
+                if not self.direct_source and (self.focus is None or self.focus.direct_live()):
                     direct.send_optical(
                         int(live.model is Model.RIGHT), sample.x, sample.y,
                         on_surface=not sample.lifted,
@@ -1790,6 +1816,19 @@ class Hub:
             live.detail = "HID online"
             live.report_count += 1
             live.raw_sticks = (raw_left, raw_right)
+            if self.direct is not None:
+                if getattr(self.direct,"target","Lichii") in ("Eden","Eglantine"):
+                    self.direct.poll()
+                if self.direct_source == address and model in (Model.PRO, Model.GAMECUBE):
+                    self.direct.send_pad(live.last_buttons, live.last_left, live.last_right, live.last_triggers,
+                                         motion if motion_available is not False else None)
+                elif not self.direct_source and model in (Model.LEFT,Model.RIGHT):
+                    side = int(model is Model.RIGHT)
+                    if self.focus is not None and not self.focus.direct_live():
+                        self.direct.send(side)
+                    else:
+                        self.direct.send(side, live.last_buttons, live.last_right if side else live.last_left,
+                                         physical_motion=motion if motion_available is not False else None)
             if motion_available is not None:
                 live.motion_available = motion_available
             live.timing.push(time.perf_counter() if host_time is None else host_time, live.report_count)

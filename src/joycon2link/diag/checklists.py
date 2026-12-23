@@ -62,6 +62,14 @@ BUILDS["0.2.6.dev8"] = (
 ) + BUILDS["0.2.6.dev7"]
 
 
+BUILDS["0.2.6.dev9"] = (
+    ("route9", "Software - Direct selection", "Leave Eden and Eglantine on Automatic with unmodified builds. Enable Auto-switch output. Launch each separately. Expect Manual. Close each and check the old route returns."),
+    ("receiver9", "Software - patched receiver", "Only with the matching source patch installed, choose Direct under Emulators for that app. Start the patched emulator and select UCL Direct Dual in Controls. Move a stick. Confirm UCL shows receiver confirmed. Close the emulator and check the previous output returns."),
+    ("pad9", "Hardware - one full pad", "Pick a connected full controller in Direct input. Use the dual device. Press A/B separately, sweep each stick and test the triggers before starting a game. Check tilt on the right motion channel if supported. Unplug while holding a button. Verify it releases. Reconnect and check input returns."),
+    ("pair9", "Hardware - physical hands", "Select Joy-Con hands again. Check both hands in Dual and as Left and Right separately. Test independent tilt, reconnect and release on disconnect. In Lichii also verify mouse, grip buttons and rumble. Reset experimental emulator rules to Automatic after testing."),
+) + BUILDS["0.2.6.dev8"]
+
+
 def suites(version=__version__):
     result = {}
     if preview(version):

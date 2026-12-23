@@ -118,10 +118,19 @@ class ConsoleSetup(QDialog):
         cfg = copy(self.hub.cfg)
         cfg.lichii_direct = self.hub.direct is not None
         target = PROFILES[self.system.currentIndex()]
-        self.body.setPlainText(plan(target, self.emulator.currentText(), self.player.currentIndex()+1,
-                                    cfg, self.hub.snapshot().controllers))
+        name = self.emulator.currentText()
+        destination = getattr(self.hub.direct, "target", None)
+        if name in ("Eden","Eglantine") and destination == name:
+            self.body.setPlainText(f"{name} Direct (experimental)\n"
+                "Select UCL Direct Dual in the patched emulator for a pair or one full pad. "
+                "For separate hands select Left and Right independently. "
+                "Check the receiver status while moving a stick. Use Universal for stock builds.")
+        else:
+            cfg.lichii_direct = destination == "Lichii"
+            self.body.setPlainText(plan(target, name, self.player.currentIndex()+1,
+                                        cfg, self.hub.snapshot().controllers))
         from joycon2link.setup.emulator_edits import FILES
-        self.mapping.setVisible(self.emulator.currentText() in FILES)
+        self.mapping.setVisible(name in FILES and destination != name)
         self.ports.setVisible(self.emulator.currentText() == "RetroArch")
         self.probe.setVisible(target.motion)
         self.probe.setEnabled(self.hub.cfg.dsu_enable)

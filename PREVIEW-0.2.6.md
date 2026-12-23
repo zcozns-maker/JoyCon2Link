@@ -1,6 +1,12 @@
-# UCL (Universal Controller Link) Preview 0.2.6.dev8
+# UCL (Universal Controller Link) Preview 0.2.6.dev9
 
 This is a side-by-side test build. Exit Stable from its tray menu before opening the preview. Only one instance can own the radio and UDP ports. Close the preview before returning to Stable. Keep each build in its own directory. No driver changes are required to run the Windows controller test.
+
+## Preview 9
+
+- Emulators > Direct input lets you choose Joy-Con hands or one connected full controller that UCL can decode. Use Dual for a full controller. The selection lasts for this session.
+- Eden and Eglantine have experimental Direct receivers for custom source builds. Keep Automatic for standard releases. See [setup and rollback](integrations/direct/README.md) before selecting Direct.
+- Tests > Build checks covers receiver confirmation, stick and button mapping, motion and disconnects. Please report the controller model, connection, emulator revision and which check failed.
 
 ## Preview 8
 

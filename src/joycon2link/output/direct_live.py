@@ -30,6 +30,9 @@ class DirectRouter:
 
     def signature_now(self) -> tuple[bool, str, bool]:
         cfg = self.hub.cfg
+        if self.hub.direct is not None and (getattr(self.hub.direct,"target","Lichii") in ("Eden","Eglantine")
+                                             or getattr(self.hub,"direct_source","")):
+            return (True, "off", False)
         return (self.hub.direct is not None, str(cfg.virtual_with_direct), bool(cfg.focus_handoff))
 
     def steam_running(self) -> bool:

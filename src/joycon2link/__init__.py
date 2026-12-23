@@ -1,6 +1,6 @@
 """UCL (Universal Controller Link). The joycon2link namespace preserves compatibility."""
 
-__version__ = "0.2.6.dev8"
+__version__ = "0.2.6.dev9"
 
 
 def product_name(version: str = __version__) -> str:

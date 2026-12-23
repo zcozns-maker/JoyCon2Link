@@ -688,7 +688,7 @@ class PairCard(QFrame):
 
     def show_pair(self, left: dict, right: dict) -> None:
         self.manual_presets.setVisible(self.hub.direct is None)
-        self.direct_layout.setVisible(self.hub.direct is not None)
+        self.direct_layout.setVisible(getattr(self.hub.direct,"target",None) == "Lichii" and not self.hub.direct_source)
         self.left_address = str(left.get("address") or "")
         self.right_address = str(right.get("address") or "")
         self.left.show_info(left)
@@ -1533,7 +1533,8 @@ class MainWindow(QMainWindow):
         self.hub.poll_recal()
         snap = self.hub.snapshot()
         self.dongle.setText(snap.dongle or "Detecting Bluetooth")
-        output = "Lichii Direct enabled" if self.hub.direct is not None else "Manual / DSU"
+        direct = self.hub.direct
+        output = f"{getattr(direct,'target','Lichii')} Direct enabled" if direct is not None else "Manual / DSU"
         self.dsu.setText(f"{output}  ·  {snap.dsu or 'DSU'}")
         if snap.notice:
             self.banner_label.setText(snap.notice)

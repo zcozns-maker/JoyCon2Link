@@ -130,7 +130,7 @@ class SetupWizard(QDialog):
             lambda: QDesktopServices.openUrl(QUrl("ms-settings:bluetooth"))
         )
         self.direct = QCheckBox("Enable UCL Direct output")
-        self.direct.setChecked(hub.cfg.lichii_direct or hub.direct is not None)
+        self.direct.setChecked(hub.cfg.lichii_direct or getattr(hub.direct, "target", None) == "Lichii")
         self.driver_setup = QPushButton("Set up dedicated adapter with Zadig")
         self.driver_setup.clicked.connect(self._driver_setup)
         self.check_lichii = QPushButton("Check existing Lichii")

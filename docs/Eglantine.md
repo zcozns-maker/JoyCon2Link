@@ -1,5 +1,7 @@
 # Eglantine integration proposal
 
+Preview 9 adds an [experimental Direct source adapter](../integrations/direct/README.md). Full emulator testing is pending. The following notes describe the earlier configuration path.
+
 **Status** · UCL 0.2.6 Preview 6 has a conditional settings editor. No Eglantine changes have been submitted. Live input and motion remain unverified.
 
 ## Start with the existing input driver

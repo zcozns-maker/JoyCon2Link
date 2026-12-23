@@ -1,5 +1,7 @@
 # Eden integration proposal
 
+Preview 9 adds an [experimental Direct source adapter](../integrations/direct/README.md). Full emulator testing is pending. The following notes describe the earlier configuration path.
+
 **Status** · UCL 0.2.6 Preview 6 generated a dry run for both available mapping modes from an installed Eden desktop configuration. The original file was left unchanged. This confirms file compatibility for that sample only. Emulator behavior, current upstream input implementation and platform differences still need verification.
 
 Upstream reference: [Eden project](https://git.eden-emu.dev/eden-emu/eden/).

@@ -54,6 +54,11 @@ class Page(QScrollArea):
 class HelpPage(Page):
     def __init__(self, setup):
         super().__init__("Quick help", "Start with Auto. You can change connections later.")
+        direct = self.card("Direct input")
+        direct.addWidget(label("In Emulators select Lichii, Eden or Eglantine. Direct input chooses Joy-Con hands "
+            "or a single connected full pad for this session. For Eden and Eglantine use Auto-switch output "
+            "and Direct only with the experimental source patch. Select UCL Direct Dual in the emulator. "
+            "Use Universal to return to the usual virtual controller and DSU setup."))
         devices = self.card("Controller and dongle support")
         devices.addWidget(label("Devices > Supported controllers or Dongles lists support by feature. "
                                 "Scan, select a detected model and choose Test selected. For an unknown model "

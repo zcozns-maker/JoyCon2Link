@@ -84,13 +84,15 @@ async def _serve(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
 
     async def sync_feedback() -> None:
         transport = feedback_box["transport"]
-        if router.direct_active and transport is None:
+        feedback_enabled = (router.direct_active and getattr(hub.direct, "target", None) == "Lichii"
+                            and not hub.direct_source)
+        if feedback_enabled and transport is None:
             try:
                 feedback_box["transport"], _ = await loop.create_datagram_endpoint(
                     lambda: LayoutFeedback(hub), local_addr=("127.0.0.1", 26772))
             except OSError as exc:
                 log.warning("Layout feedback unavailable: %s", exc)
-        elif not router.direct_active and transport is not None:
+        elif not feedback_enabled and transport is not None:
             transport.close()  # type: ignore[attr-defined]
             feedback_box["transport"] = None
 
@@ -101,6 +103,7 @@ async def _serve(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
 
     async def pump() -> None:
         last = -1
+        direct_revision = hub.direct_generation
         while not stop.is_set():
             try:
                 await asyncio.wait_for(wake.wait(), 0.25)
@@ -108,7 +111,8 @@ async def _serve(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
                 pass
             wake.clear()
             try:
-                if router.refresh():
+                if router.refresh() or direct_revision != hub.direct_generation:
+                    direct_revision = hub.direct_generation
                     await sync_feedback()
                     last = -1  # re-sync the pads under the new plan
                 generation, state, samples = hub.take_output()

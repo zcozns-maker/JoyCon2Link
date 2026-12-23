@@ -29,6 +29,7 @@ RUMBLE_VERSION = 1
 RUMBLE_TTL_MIN_MS = 20
 RUMBLE_TTL_MAX_MS = 1000
 _ENDPOINT = ("127.0.0.1", 26771)
+TARGETS = {"Lichii": _ENDPOINT, "Eden": ("127.0.0.1",26774), "Eglantine": ("127.0.0.1",26775)}
 _ZERO = (0.0, 0.0, 0.0)
 
 
@@ -89,8 +90,16 @@ def sequence_newer(sequence: int, last: int | None) -> bool:
     return 0 < delta < 0x8000
 
 
+def _imu(motion):
+    rates = tuple(v/360.0 for v in (motion.pitch_dps, motion.yaw_dps, motion.roll_dps))
+    return rates, tuple(-v for v in motion.accel_g)
+
+
 class LichiiDirect:
-    def __init__(self) -> None:
+    def __init__(self, target="Lichii") -> None:
+        self.target = target
+        self.endpoint = TARGETS[target]
+        self.last_ack = None
         self._socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self._socket.setblocking(False)
         self._mask = 0
@@ -126,7 +135,11 @@ class LichiiDirect:
                 data, sender = self._socket.recvfrom(64)
             except OSError:
                 break
-            if sender != _ENDPOINT:
+            if sender != self.endpoint:
+                continue
+            if self.target != "Lichii":
+                if data == b"UCL-OK/1":
+                    self.last_ack = now
                 continue
             if len(data) == 6 and data[:5] == b"J2LQ\x01" and data[5] <= 3:
                 self._mask, self._expires = data[5], now + 0.25
@@ -167,10 +180,14 @@ class LichiiDirect:
         gyro: tuple[int, int, int] | None = None,
         *,
         connected: bool = True,
+        physical_motion=None,
     ) -> None:
         flags = int(connected)
         rates = gravity = _ZERO
-        if connected and accel is not None and gyro is not None:
+        if connected and physical_motion is not None:
+            flags |= 2
+            rates,gravity = _imu(physical_motion)
+        elif connected and accel is not None and gyro is not None:
             flags |= 2
             # Match the body basis implied by the hardware-checked default
             # DSU axis mapping and Lichii's DSU receiver. Use physical units.
@@ -182,6 +199,24 @@ class LichiiDirect:
         )
         self._send(packet)
 
+    def send_pad(self, buttons, left, right, triggers, motion):
+        """One full pad occupies the two Direct channels. Use one physical IMU."""
+        from joycon2link.protocol.report import Button
+        if triggers[0] >= .5:
+            buttons |= int(Button.ZL)
+        if triggers[1] >= .5:
+            buttons |= int(Button.ZR)
+        stamp = time.monotonic_ns() // 1000
+        rates = gravity = _ZERO
+        if motion is not None:
+            rates,gravity = _imu(motion)
+        # Receiver selects the hand-specific bits. Never invent a second gyro.
+        for side,stick in enumerate((left,right)):
+            imu = side == 1 and motion is not None
+            self._send(_PACKET.pack(b"J2LK",1,side,3 if imu else 1,0,stamp,int(buttons),
+                                    stick[0],-stick[1],*(rates if imu else _ZERO),
+                                    *(gravity if imu else _ZERO)))
+
     def send_optical(self, side: int, x: int, y: int, *, on_surface: bool) -> None:
         self._send(_OPTICAL_PACKET.pack(b"J2LM", 1, side, int(on_surface), 0, x, y))
 
@@ -189,7 +224,7 @@ class LichiiDirect:
         if self.closed:
             return
         try:
-            self._socket.sendto(packet, _ENDPOINT)
+            self._socket.sendto(packet, self.endpoint)
         except OSError:
             # Discard transient UDP errors so Direct never interrupts input.
             pass

@@ -1,7 +1,7 @@
 """One optional watcher on the main Emulators tab, independent of the selected guide."""
 import sys
 from PySide6.QtCore import QSettings, QTimer
-from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QHBoxLayout, QLabel
+from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QHBoxLayout, QLabel, QPushButton, QInputDialog
 from joycon2link.output.focus import foreground_exe
 from joycon2link.output.steam_watch import process_images
 from joycon2link.setup.auto_output import Session, detect
@@ -24,6 +24,10 @@ class AutoOutput:
         row.addWidget(self.policy, 1)
         box.addLayout(row)
         box.addWidget(self.status)
+        self.source = QPushButton("Direct input - Joy-Con hands")
+        self.source.setToolTip("For this session only. One full pad uses both hands. Bind UCL Direct Dual in the emulator.")
+        self.source.clicked.connect(self.choose_source)
+        box.addWidget(self.source)
         self.timer = QTimer(page)
         self.timer.setInterval(1200)
         self.timer.timeout.connect(self.poll)
@@ -43,11 +47,30 @@ class AutoOutput:
         else:
             self.status.setText("Off. Your current output stays in use.")
 
+    def choose_source(self):
+        hub = self.page.hub
+        choices = {"Joy-Con hands": ""}
+        for r in hub.snapshot().controllers:
+            if r["connected"] and r["model"] in ("pro","gamecube"):
+                choices[f"{len(choices)}. {r['label']}"] = r["address"]
+        name, ok = QInputDialog.getItem(self.page, "Direct input", "One full pad replaces both hands until changed or restarted.",
+                                        list(choices), list(choices.values()).index(hub.direct_source)
+                                        if hub.direct_source in choices.values() else 0, False)
+        if ok:
+            try:
+                hub.select_direct_source(choices[name])
+                self.source.setText("Direct input - " + name)
+            except ValueError as exc:
+                self.status.setText(str(exc))
+
     def select(self, name):
+        self.source.setVisible(name in ("Eden","Eglantine","Lichii"))
         self.policy.blockSignals(True)
         self.policy.clear()
         if name in NAMES:
             self.policy.addItem("Automatic · " + ("Direct" if name == "Lichii" else "Universal"), "auto")
+            if name in ("Eden","Eglantine"):
+                self.policy.addItem("Direct - requires patched build", "direct")
             self.policy.addItem("Universal · manual output", "universal")
             self.policy.addItem("Keep my original output", "keep")
             self.policy.setCurrentIndex(max(0, self.policy.findData(self.store.value("apps/"+name, "auto"))))
