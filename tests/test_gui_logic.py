@@ -47,6 +47,20 @@ def test_shipped_toml_loads_tray_defaults():
     assert loaded.gyro_map == ("+x", "-z", "+y")
 
 
+def test_direct_summary_waits_for_the_selected_controller():
+    from joycon2link.ui.summary import output_summary
+
+    rows = [dict(address="other", connected=True, label="Other pad")]
+    assert output_summary("", "selected", rows) == "Manual / DSU"
+    assert "Joy-Con hands" in output_summary("Lichii", "", rows)
+    waiting = output_summary("Eden", "selected", rows)
+    assert "waiting" in waiting and "Other pad" not in waiting
+    rows.append(dict(address="selected", connected=False, label="DualSense"))
+    assert output_summary("Eden", "selected", rows) == waiting
+    rows[-1]["connected"] = True
+    assert output_summary("Eden", "selected", rows) == "Eden Direct enabled (DualSense)"
+
+
 def test_connection_summary_and_battery():
     text = connection_summary(
         "2357:0604  UB500",

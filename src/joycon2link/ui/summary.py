@@ -34,6 +34,18 @@ def battery_text(battery_mv: int | None, charging_state: int | None) -> str:
     return f"{level} · {battery_mv} mV"
 
 
+def output_summary(target: str, source: str, controllers) -> str:
+    """Describe the selected input without substituting another connected pad."""
+    if not target:
+        return "Manual / DSU"
+    if not source:
+        return f"{target} Direct enabled (Joy-Con hands)"
+    selected = next((row for row in controllers if row.get("address") == source), None)
+    if selected and selected.get("connected"):
+        return f"{target} Direct enabled ({selected.get('label') or 'full controller'})"
+    return f"{target} Direct waiting for selected controller. Wake it or change Emulators > Direct input."
+
+
 def connection_summary(dongle: str, controllers: tuple[dict, ...] | list[dict]) -> str:
     """One line for the tray: dongle id and each controller's link."""
 

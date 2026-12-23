@@ -17,7 +17,7 @@ from joycon2link.input.mouse_mode import normalize_mouse_combo
 from joycon2link.protocol.motion import parse_axis
 from joycon2link.ui.autostart import apply_start_with_windows
 from joycon2link.ui.pad_art import MotionBox, PadCanvas, PadSlot
-from joycon2link.ui.summary import battery_text, connection_summary
+from joycon2link.ui.summary import battery_text, connection_summary, output_summary
 
 try:
     from PySide6.QtCore import QEvent, QSettings, Qt, QTimer
@@ -1303,6 +1303,7 @@ class MainWindow(QMainWindow):
         self.dongle.setObjectName("live")
         self.dongle.setWordWrap(True)
         self.dsu = QLabel("DSU")
+        self.dsu.setTextFormat(Qt.TextFormat.PlainText)
         self.dsu.setObjectName("mutedmono")
         self.dsu.setWordWrap(True)
         meta_layout.addWidget(self.dongle)
@@ -1541,7 +1542,8 @@ class MainWindow(QMainWindow):
         snap = self.hub.snapshot()
         self.dongle.setText(snap.dongle or "Detecting Bluetooth")
         direct = self.hub.direct
-        output = f"{getattr(direct,'target','Lichii')} Direct enabled" if direct is not None else "Manual / DSU"
+        target = getattr(direct, "target", "Lichii") if direct is not None else ""
+        output = output_summary(target, self.hub.direct_source, snap.controllers)
         self.dsu.setText(f"{output}  ·  {snap.dsu or 'DSU'}")
         if snap.notice:
             self.banner_label.setText(snap.notice)
