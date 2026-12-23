@@ -165,3 +165,31 @@ def test_receiver_confirmation_expires_and_recovers(receiver, target, monkeypatc
         assert "receiver confirmed" in session.update(target, "direct")[0]
     finally:
         hub.direct.close()
+
+
+@pytest.mark.parametrize("target", TARGETS)
+def test_direct_switch_releases_both_sides_and_ignores_previous_pad(receiver, target):
+    hub = Hub(AppConfig())
+    feed(hub, "first")
+    feed(hub, "second", motion=False)
+    hub.select_direct_source("first")
+    hub.set_direct_enabled(True, target=target)
+
+    def read_pair():
+        return [_PACKET.unpack(receiver.recv(128))[2:4] for _ in range(2)]
+
+    try:
+        feed(hub, "first")
+        assert read_pair() == [(0, 1), (1, 3)]
+        hub.select_direct_source("second")
+        assert read_pair() == [(0, 0), (1, 0)]
+        feed(hub, "first")
+        feed(hub, "second", motion=False)
+        assert read_pair() == [(0, 1), (1, 1)]
+        hub.select_direct_source("")
+        assert read_pair() == [(0, 0), (1, 0)]
+        feed(hub, "second", motion=False)
+        feed(hub, "left", model=Model.LEFT, vendor=0x057e, product=0x2006)
+        assert _PACKET.unpack(receiver.recv(128))[2:4] == (0, 3)
+    finally:
+        hub.direct.close()
