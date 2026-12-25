@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.16)
+project(UCLConsumer LANGUAGES CXX)
+find_package(UCLCore 0.2 CONFIG REQUIRED)
+add_executable(consumer ../usb.cpp)
+target_link_libraries(consumer PRIVATE UCL::USB)

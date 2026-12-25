@@ -6,7 +6,7 @@ It feeds those controllers to PC games and to Switch emulators (Eden, Lichii, an
 
 ## Windows release
 
-[Download the Windows x64 installer](https://github.com/zcozns-maker/JoyCon2Link/releases/download/v0.2.5/JoyCon2Link-Setup-0.2.5-Windows-x64.exe). Close any running copy of JC2L before starting the new version. Setup keeps existing stable settings.
+[Download the Windows x64 installer](https://github.com/zcozns-maker/UCL/releases/download/v0.2.5/JoyCon2Link-Setup-0.2.5-Windows-x64.exe). Close any running copy of JC2L before starting the new version. Setup keeps existing stable settings.
 
 **Charging grip** Attach both Joy-Con 2 controllers and use a USB data cable. JC2L requests motion input, player LEDs, GL/GR and independent Direct rumble for each hand. Unplug to return to Bluetooth. If another program has already claimed USB and only buttons work, exit that program, reconnect the grip with JC2L running, then reopen the program.
 

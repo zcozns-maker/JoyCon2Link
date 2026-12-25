@@ -50,7 +50,8 @@ def payload_for(packet, translator):
 
 
 class GripWatcher:
-    def __init__(self, hub, select_common=None):
+    def __init__(self, hub, select_common=None, *, read_only=False):
+        self.read_only = read_only
         self.hub = hub
         self.stop_event = threading.Event()
         self.rescan = threading.Event()
@@ -77,7 +78,8 @@ class GripWatcher:
 
     def start(self):
         self.thread.start()
-        self.bulk_thread.start()
+        if not self.read_only:
+            self.bulk_thread.start()
 
     def stop(self):
         self.stop_event.set()
@@ -104,7 +106,7 @@ class GripWatcher:
                 seen = {s for info in devices if (s := usb_hand(info))}
                 # Try both hands before a busy hand can start a slow recovery.
                 for side in seen - self.present:
-                    if self.bulk.try_claim(side):
+                    if not self.read_only and self.bulk.try_claim(side):
                         log.info("USB %s: vendor interface claimed on arrival", side.value)
                 for info in devices:
                     side = usb_hand(info)
@@ -356,13 +358,13 @@ class GripWatcher:
                 last = time.monotonic()
                 self.silent.discard(side)
                 self._note_mode(side, report_id)
-                if report_id != 5:
+                if not self.read_only and report_id != 5:
                     self._maybe_switch(side, started)
                 if not active:
                     self.hub.attach(addr, side, interval_ms=None, latency=None,
                                     supervision_ms=None, dle_tx_octets=None, mtu=None, source="usb")
                     active = True
-                    if hasattr(device, "write"):
+                    if not self.read_only and hasattr(device, "write"):
                         writer = threading.Thread(target=self._rumble_loop,
                                                   args=(hid, path, addr, done),
                                                   name=addr + " rumble", daemon=True)

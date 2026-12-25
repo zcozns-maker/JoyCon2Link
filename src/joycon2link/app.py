@@ -170,9 +170,9 @@ async def _serve(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
     watcher = HidWatcher(cfg, hub)
     watcher.start()
     from joycon2link.input.grip_usb import GripWatcher
-    grip_usb = GripWatcher(hub)
+    grip_usb = GripWatcher(hub, read_only=sys.platform == "linux")
     hub.usb_rescan = grip_usb.rescan
-    if sys.platform == "win32":
+    if sys.platform in {"win32", "linux"}:
         grip_usb.start()
 
     async def radio() -> None:
@@ -228,7 +228,7 @@ async def _serve(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
         if feedback_box["transport"] is not None:
             feedback_box["transport"].close()  # type: ignore[attr-defined]
         hub.usb_rescan = None
-        if sys.platform == "win32":
+        if sys.platform in {"win32", "linux"}:
             grip_usb.stop()
         watcher.stop()
         stop.set()

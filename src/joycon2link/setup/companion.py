@@ -12,7 +12,7 @@ from urllib.request import Request, urlopen
 
 from .direct_install import FILES, install_direct, supports_direct
 
-REPO = "zcozns-maker/JoyCon2Link"
+REPO = "zcozns-maker/UCL"
 LIMIT = 100 * 1024 * 1024
 
 

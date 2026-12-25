@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
 from joycon2link import __version__, product_name
 from joycon2link.ble.dongles import ADAPTERS, TESTED_ID
 
-ISSUES = "https://github.com/zcozns-maker/JoyCon2Link/issues/new"
+ISSUES = "https://github.com/zcozns-maker/UCL/issues/new"
 KINDS = ("Bug", "Dongle works", "Dongle does not work")
 
 

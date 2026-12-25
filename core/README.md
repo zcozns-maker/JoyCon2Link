@@ -1,8 +1,18 @@
-# UCL Core 0.1.0
+# UCL Core 0.2.0 preview
 
 A header-only C++17 library for emulator authors who already receive Switch 2 controller reports. It runs in your process without the UCL desktop app, Python, a socket or a background service. It has no third-party runtime dependencies.
 
 **What you supply** — device discovery, pairing, USB or BLE transport, controller initialization, reconnects, calibration, player assignments and motor scheduling. Keep your existing presets. If your emulator already decodes the same reports, choose one decoder per device to avoid duplicate input.
+
+## Native USB for Windows and Linux
+
+Link **UCL::USB** to discover and read wired Joy-Con 2 charging-grip hands directly. No desktop app, Python interpreter or separate HID library is required at runtime. The header-only target remains available for existing transports.
+
+Build the project as described below. Run `ucl_probe` to count interfaces or `ucl_probe --read` to count valid reports over five seconds. Exit codes 0, 1, 2, 3, 4 and 5 mean success, access error, invalid arguments, no matching interface, disconnected and missing reports respectively. On Linux the current user needs read access to the matching hidraw nodes.
+
+Use [the probe](examples/probe.cpp) as a minimal host. Call `ucl::usb::enumerate()` on a device worker, construct one `Connection` for each selected interface and call `poll()` every few milliseconds. Consume `sample()` on input. Release held controls on expiry or disconnect. On disconnect destroy the connection and enumerate again. Never use the enumeration order as a persistent player ID. The library opens devices read-only. It does not issue pairing, mode changes, LED or vibration writes. Only 0x05 supplies motion. Bluetooth pairing and GATT transport remain outside this release.
+
+Install with `cmake --install build --config Release --prefix /path/to/sdk`. For an installed SDK, set CMAKE_PREFIX_PATH to that prefix, call `find_package(UCLCore 0.2 CONFIG REQUIRED)` and link UCL::USB. When building from source, use the following instructions and substitute UCL::USB for UCL::Core if native access is needed.
 
 ## Add to an emulator
 
@@ -55,7 +65,7 @@ ctest --test-dir build -C Release --output-on-failure
 
 For CMake older than 3.20, run CTest from inside the build directory without `--test-dir`. In the full UCL repository, standalone tests also use Python 3.11+ to compare the desktop codecs. The standalone archive runs the native example and boundary tests. Embedding via add_subdirectory builds neither tests nor examples.
 
-Before claiming hardware support, test both hands, wake and reconnect, buttons held during disconnect, motion orientation, mouse lift and vibration stop on the target platform. Version 0.1.0 has synthetic coverage only. The API is experimental.
+Before claiming hardware support, test both hands, wake and reconnect, buttons held during disconnect, motion orientation, mouse lift and vibration stop on the target platform. Physical USB input remains unverified. The API is experimental.
 
 ## Credits
 
