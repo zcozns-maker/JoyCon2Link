@@ -2,7 +2,7 @@
 
 Use Joy-Con 2 controllers on Windows. Join two as one gamepad, split them between players, or send motion to a compatible emulator.
 
-**[Download JoyCon2Link 0.2.5 for Windows x64](https://github.com/zcozns-maker/JoyCon2Link/releases/download/v0.2.5/JoyCon2Link-Setup-0.2.5-Windows-x64.exe)** | [UCL preview builds](https://github.com/zcozns-maker/JoyCon2Link/releases)
+**[Download JoyCon2Link 0.2.5 for Windows x64](https://github.com/zcozns-maker/UCL/releases/download/v0.2.5/JoyCon2Link-Setup-0.2.5-Windows-x64.exe)** | [UCL preview builds](https://github.com/zcozns-maker/UCL/releases)
 
 ## Quick start
 

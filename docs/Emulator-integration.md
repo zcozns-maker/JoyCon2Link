@@ -108,7 +108,7 @@ Close the emulator before editing settings. Work on a copy, preview the changed 
 
 For Eglantine, keep native controller support independent of the optional UCL input engine. When UCL owns a device, turn off competing native auto-connect for that device. The adapter touches input registration, its CMake list and three driver files. It includes no game fixes. This example uses the Preview 9 source as a baseline. Use matching sender and receiver versions for newer features.
 
-Start in the [UCL Preview 9 source tree](https://github.com/zcozns-maker/JoyCon2Link/tree/stage/ucl-preview9) with Python 3.11+, Git and a clean, separate emulator checkout. Replace the paths. The first command only checks the layout and patch applicability.
+Start in the [UCL Preview 9 source tree](https://github.com/zcozns-maker/UCL/tree/stage/ucl-preview9) with Python 3.11+, Git and a clean, separate emulator checkout. Replace the paths. The first command only checks the layout and patch applicability.
 
 ```sh
 python integrations/direct/patch.py Eglantine /path/to/emulator
@@ -128,7 +128,7 @@ git -C /path/to/emulator apply --reverse /path/to/ucl.patch
 
 ## Porting to another emulator
 
-The [receiver](https://github.com/zcozns-maker/JoyCon2Link/blob/stage/ucl-preview9/integrations/direct/ucl_receiver.h) handles packets. The [driver](https://github.com/zcozns-maker/JoyCon2Link/blob/stage/ucl-preview9/integrations/direct/ucl_direct.cpp) translates them into emulator devices. The [sender](https://github.com/zcozns-maker/JoyCon2Link/blob/stage/ucl-preview9/src/joycon2link/output/lichii_direct.py) defines the wire format. The patch generator supports only Eden and Eglantine.
+The [receiver](https://github.com/zcozns-maker/UCL/blob/stage/ucl-preview9/integrations/direct/ucl_receiver.h) handles packets. The [driver](https://github.com/zcozns-maker/UCL/blob/stage/ucl-preview9/integrations/direct/ucl_direct.cpp) translates them into emulator devices. The [sender](https://github.com/zcozns-maker/UCL/blob/stage/ucl-preview9/src/joycon2link/output/lichii_direct.py) defines the wire format. The patch generator supports only Eden and Eglantine.
 
 1. Register an optional input provider using your emulator's device API. Add a matching target in UCL. Choose a distinct loopback UDP port. Existing receivers use 26771 for Lichii, 26774 for Eden and 26775 for Eglantine.
 2. For the baseline protocol, validate 52-byte `J2LK` v1 reports, hand index, timestamp and numeric ranges. Keep each hand's state separate. Return `UCL-OK/1` to the sender for accepted traffic. Release stale controls after about 250 ms per hand. Stop feedback on disconnect.
