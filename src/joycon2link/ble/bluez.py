@@ -33,7 +33,8 @@ async def session(client, model, cfg, hub, stop):
     received = False
     def report(_, packet):
         nonlocal last, received
-        if not accepting or not packet or packet[0] == 0x15:
+        # CHAR_INPUT starts with a 32-bit counter, not a command ID.
+        if not accepting or not packet or len(packet) < 8:
             return
         hub.on_report(address, bytes(packet))
         last = loop.time()
@@ -78,7 +79,7 @@ async def session(client, model, cfg, hub, stop):
                         for at, amplitude in steps:
                             await asyncio.sleep(max(0., start + at - loop.time()))
                             counter = (counter + 1) & 15
-                            await send(vib, encode_rumble_packet(counter, amplitude))
+                            await send(vib, encode_rumble_packet(counter, amplitude, pro=model == Model.PRO))
                 except Exception as exc:
                     log.info("Optional BlueZ feedback unavailable: %s", exc)
             await asyncio.sleep(.02)

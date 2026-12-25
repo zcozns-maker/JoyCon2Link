@@ -1,8 +1,28 @@
-# UCL Core 0.2.0 preview
+# UCL Core 0.2.1 preview
 
 A header-only C++17 library for emulator authors who already receive Switch 2 controller reports. It runs in your process without the UCL desktop app, Python, a socket or a background service. It has no third-party runtime dependencies.
 
 **What you supply** — device discovery, pairing, USB or BLE transport, controller initialization, reconnects, calibration, player assignments and motor scheduling. Keep your existing presets. If your emulator already decodes the same reports, choose one decoder per device to avoid duplicate input.
+
+## Button names and players
+
+Include `<ucl/player.hpp>`. On an upright Nintendo controller, `ucl::pressed(report, ucl::Face::East)` tests A. The same position is labeled B on Xbox or Circle on PlayStation. The host chooses which game action to trigger. These names alone do not add device drivers.
+
+```cpp
+ucl::PlayersTable<> players;
+players.reserve(11, 0, ucl::Part::Left);
+players.reserve(12, 0, ucl::Part::Right);
+players.update(12, report, std::chrono::steady_clock::now());
+auto hand = players.sample(0, ucl::Part::Right);
+if (hand && ucl::pressed(*hand, ucl::Face::East)) {
+    auto name = ucl::label(ucl::Layout::Nintendo, ucl::Face::East);
+    // Show name in the host's binding editor.
+}
+```
+
+Use one thread and stable nonzero host keys. Check reserve and update for failure. The default table holds four zero-based players. Put both hands in one player for joined play or separate players for split play. A full pad occupies a player alone. Read the hands independently for motion. Call `players.expire(now)` every tick, including during silence. Treat missing samples as released. Stop old callbacks before calling `disconnect(key)` to clear input and retain the reservation. Resume updates with the same key on reconnect. Use `release(key)` before reassignment. Reservations last only for this table's lifetime.
+
+See [controller project comparisons and hardware checks](RESEARCH.md).
 
 ## Native USB for Windows and Linux
 
@@ -12,7 +32,7 @@ Build the project as described below. Run `ucl_probe` to count interfaces or `uc
 
 Use [the probe](examples/probe.cpp) as a minimal host. Call `ucl::usb::enumerate()` on a device worker, construct one `Connection` for each selected interface and call `poll()` every few milliseconds. Consume `sample()` on input. Release held controls on expiry or disconnect. On disconnect destroy the connection and enumerate again. Never use the enumeration order as a persistent player ID. The library opens devices read-only. It does not issue pairing, mode changes, LED or vibration writes. Only 0x05 supplies motion. Bluetooth pairing and GATT transport remain outside this release.
 
-Install with `cmake --install build --config Release --prefix /path/to/sdk`. For an installed SDK, set CMAKE_PREFIX_PATH to that prefix, call `find_package(UCLCore 0.2 CONFIG REQUIRED)` and link UCL::USB. When building from source, use the following instructions and substitute UCL::USB for UCL::Core if native access is needed.
+Install with `cmake --install build --config Release --prefix /path/to/sdk`. For an installed SDK, set CMAKE_PREFIX_PATH to that prefix, call `find_package(UCLCore 0.2.1 CONFIG REQUIRED)` and link UCL::USB. When building from source, use the following instructions and substitute UCL::USB for UCL::Core if native access is needed.
 
 ## Add to an emulator
 
