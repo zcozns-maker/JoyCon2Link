@@ -25,3 +25,9 @@ Components vary by build. Each retains its own terms. Preserve original copyrigh
 ## Keeping credits current
 
 When contributing code, translations, art, icons, fonts, documentation, patches or research, identify the creator, source, version and changes in the same pull request. Preserve attribution in the affected files and include applicable license texts with distributed copies. For original contributions, use the contributor's preferred public name. Flag uncertain provenance for review before distribution. Never infer permission from attribution alone.
+
+## Packaged notices
+
+Desktop builds include a third_party/INDEX.txt inventory (inside _internal on Windows). It lists the build environment's direct and transitive dependencies with versions, project links and the license files found in their wheel metadata. Check entries marked REVIEW before publishing. Native binaries and artwork also need manual review.
+
+Supplemental texts come from [Qt Base 6.8.3](https://github.com/qt/qtbase/tree/v6.8.3/LICENSES), [Chris Liechti's pySerial 3.5](https://github.com/pyserial/pyserial/blob/v3.5/LICENSE.txt) and [CPython](https://github.com/python/cpython). Keep the license matching the packaged interpreter. The inventory does not grant rights or replace the original notices.

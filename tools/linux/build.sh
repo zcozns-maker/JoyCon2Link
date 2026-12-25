@@ -5,6 +5,7 @@ python -m PyInstaller --noconfirm --clean --onedir --name UCL \
   --collect-data joycon2link.ui --collect-submodules bleak.backends.bluezdbus \
   --collect-all libusb_package --hidden-import hid --hidden-import evdev \
   --hidden-import dbus_fast --paths tools --paths src tools/linux/launch.py
+python tools/package_notices.py dist/UCL/third_party linux
 cp LICENSE NOTICE CREDITS.md dist/UCL/
 mkdir -p dist/UCL/core
 cp core/CREDITS.md dist/UCL/core/

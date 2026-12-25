@@ -47,6 +47,17 @@ def check(desktop=None, sdk=None):
     if desktop:
         for name in ("LICENSE", "NOTICE", "CREDITS.md", "core/CREDITS.md"):
             verify(ROOT / name, desktop / name)
+        notices = desktop / "third_party"
+        if not notices.is_dir():
+            notices = desktop / "_internal/third_party"
+        for name in ("INDEX.txt", "Python-LICENSE.txt", "qt/GPL-3.0-only.txt", "qt/LGPL-3.0-only.txt"):
+            target = notices / name
+            if not target.is_file() or not read(target):
+                errors.append(f"Missing notice: {target}")
+        if (notices / "INDEX.txt").is_file():
+            for line in read(notices / "INDEX.txt").splitlines():
+                if "REVIEW" in line:
+                    print("::warning::" + line)
         for folder in (desktop, desktop / "_internal"):
             if list((folder / "firmware").glob("*.bin")):
                 file = "firmware/LICENCE.rtlwifi_firmware.txt"

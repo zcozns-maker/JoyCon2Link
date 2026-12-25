@@ -7,6 +7,11 @@ from pathlib import Path
 root = Path(SPECPATH)
 datas = [(str(root / name), ".") for name in ("joycon2link.toml", "LICENSE", "NOTICE", "CREDITS.md")]
 import runpy
+import tempfile
+(root / "build").mkdir(exist_ok=True)
+notices = Path(tempfile.mkdtemp(prefix="notices-", dir=root / "build"))
+runpy.run_path(str(root / "tools/package_notices.py"))["stage"](notices, "win")
+datas.append((str(notices), "third_party"))
 win_icon = root / "build" / "joycon2link.ico"
 runpy.run_path(str(root / "package/build_icon.py"))["build_icon"](root / "src/joycon2link/ui/joycon2link.svg", win_icon)
 for icon in ("tick.svg", "down.svg", "joycon2link.svg"):
