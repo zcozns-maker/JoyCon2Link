@@ -383,8 +383,9 @@ class Model:
             edge = "#47daff" if left else "#ff6945"
         self.draw(oval(x,y,r+3),2,ramp(y-r,r*2,["#9ba1ac","#444853","#101115"]),edge)
         self.draw(oval(x,y,r),3,glow(x,y+8,r,["#414654","#050609"]),"#151821" if self.solid else edge)
-        x += s.x*7
-        y -= s.y*7
+        dx, dy = s.offset(7.)
+        x += dx
+        y -= dy
         r *= .78
         h = 13 if down else 18
         if self.solid:

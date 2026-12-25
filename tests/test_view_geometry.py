@@ -37,3 +37,12 @@ def test_product_ids_do_not_select_another_vendors_geometry():
 def test_invalid_touch_points_do_not_escape_the_touchpad():
     points = [(0., 1.), (math.nan, .5), (1., 1.5), (None, .5), (-.2, .1), (.3, .4)]
     assert view_state({"touches": points}).touches == ((0., 1.), (.3, .4))
+
+
+def test_diagonal_stick_travel_is_limited_only_for_drawing():
+    for x, y in ((1., 1.), (-1., .8), (0., -1.), (.3, -.4), (0., 0.)):
+        stick = view_state({"left_stick": (x, y)}).left
+        assert (stick.x, stick.y) == (x, y)
+        dx, dy = stick.offset(7.)
+        assert math.isclose(math.hypot(dx, dy), 7 * min(1., math.hypot(x, y)))
+        assert math.isclose(dx*y, dy*x, abs_tol=1e-9)

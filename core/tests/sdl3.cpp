@@ -13,6 +13,10 @@ int main() {
     static_assert(steam_mapped(0, 0x28de, 0x11ff));
     static_assert(!steam_mapped(0, 0x28de, 0x1102));
     static_assert(steam_mapped(Uint64{1} << 42, 0x054c, 0x0ce6));
+    CHECK(!output_marker(nullptr) && !output_marker("Steam Controller"));
+    CHECK(!output_marker("Valve Steam Deck") && !output_marker("UCL software check"));
+    CHECK(output_marker("hid/ViGEmBus/01") && output_marker("/dev/uinput"));
+    CHECK(output_marker("vXbox") && output_marker("JoyCon2Link"));
     CHECK(!capabilities(nullptr));
     CHECK(!read(nullptr, Purpose::HostInput));
     CHECK(SDL_Init(SDL_INIT_GAMEPAD));
@@ -103,6 +107,20 @@ int main() {
     CHECK(minimal && minimal->mapped && !minimal->mapped->left && !minimal->mapped->zl);
     SDL_CloseGamepad(pad);
     CHECK(SDL_DetachVirtualJoystick(id));
+    // A host can consume virtual input. A bridge must not feed it back
+    // even when the driver reports an unrelated hardware ID.
+    small.vendor_id = 0x1234;
+    small.product_id = 0x2345;
+    for (auto name : {"Steam Virtual Gamepad", "UCL Gamepad"}) {
+        small.name = name;
+        id = SDL_AttachVirtualJoystick(&small);
+        CHECK(id);
+        pad = SDL_OpenGamepad(id);
+        CHECK(pad && read(pad, Purpose::HostInput));
+        CHECK(!read(pad, Purpose::VirtualOutput));
+        SDL_CloseGamepad(pad);
+        CHECK(SDL_DetachVirtualJoystick(id));
+    }
     small.vendor_id = 0x28de;
     small.product_id = 0x11ff;
     small.name = "Steam Virtual Gamepad";

@@ -106,3 +106,59 @@ def test_motion_dropout_preserves_other_three_players_and_live_buttons():
                     motion_available=True, motion=MotionSample((0., 0., 1.), 20., 0., 0.))
     assert h.viewer_frame(FOURTH)["motion"]["pitch"] == 20.
     assert [h.addresses_for_slot(i) for i in range(4)] == [[k] for k in KEYS]
+
+
+def test_motion_loss_does_not_recreate_virtual_targets():
+    from unittest.mock import Mock
+    from joycon2link.output.vigem import VirtualPads
+
+    h = setup_hub()
+    pads = VirtualPads("xbox360", factory=lambda key: [("dummy", Mock())])
+    try:
+        pads.sync(None, h.extra_pads())
+        original = {key: group[0][1] for key, group in pads._devices.items()}
+        h.take_pad_reset()
+        for available in (False, True, False, True):
+            h.on_hid_sample(THIRD, model=Model.PRO, kind="generic", buttons=4,
+                            left=(0., 0.), right=(0., 0.), battery_mv=None,
+                            motion=MotionSample((0., 0., 1.), 0., 0., 0.) if available else None,
+                            motion_available=available, host_time=100.)
+            assert h.addresses_for_slot(2) == ([THIRD] if available else [])
+            assert h.addresses_for_slot(3) == [FOURTH]
+            assert tuple(h.extra_pads()) == KEYS
+            assert not h.take_pad_reset()
+            pads.reconcile_layout(None, h.extra_pads())
+            pads.sync(None, h.extra_pads())
+            for key, target in original.items():
+                assert pads._devices[key][0][1] is target
+                target.unplug.assert_not_called()
+        h.cfg.player_layout = "r_p1"
+        h._publish(100.)
+        assert h.take_pad_reset()
+        assert tuple(h.extra_pads()) == (RIGHT, LEFT, THIRD, FOURTH)
+    finally:
+        pads.close()
+
+
+def test_mapped_triggers_survive_four_player_dsu_round_trip():
+    from joycon2link.dsu.codec import BTN_L2, BTN_R2, decode_pad, encode_pad
+    from joycon2link.input import sdl
+
+    h = setup_hub()
+    pressed = [button == sdl.Button.UP for button in sdl.KEYS]
+    for lt, rt in ((0, 32767), (11468, 11469), (16384, 8192), (32767, 0)):
+        buttons, left, right, travel = sdl.decode(pressed, [0]*4 + [lt, rt], 0.)
+        h.on_hid_sample(FOURTH, model=Model.PRO, kind="generic", buttons=buttons,
+                        left=left, right=right, triggers=travel, battery_mv=None,
+                        motion=MotionSample((0., 0., 1.), 0., 0., 0.), host_time=100.)
+        _, _, samples = h.take_output()
+        expected = (round(rt * 255 / 32767), round(lt * 255 / 32767))
+        assert samples[3].analog_dpad == (0, 0, 0, 255)
+        assert samples[3].analog_face[-2:] == expected
+        assert bool(samples[3].buttons1 & BTN_R2) == (rt > 11468)
+        assert bool(samples[3].buttons1 & BTN_L2) == (lt > 11468)
+        for slot in range(4):
+            frame = decode_pad(encode_pad(42, samples[slot]))
+            assert frame.analog_face == samples[slot].analog_face
+            assert frame.analog_dpad == samples[slot].analog_dpad
+            assert frame.analog_face[-2:] == (expected if slot == 3 else (0, 0))

@@ -147,10 +147,10 @@ class SDLReader:
         self.api.CloseGamepad(pad)
         self.hub.detach(key, "SDL disconnected")
 
-    def _steam_owned(self, ident, pad, path):
+    def _steam_owned(self, ident, pad, path, key):
         if not self.api.GetGamepadSteamHandle(pad):
             return False
-        self.steam_instances[_endpoint(path)] = ident
+        self.steam_instances[_endpoint(path)] = ident, key
         return True
 
     def scan(self):
@@ -158,14 +158,14 @@ class SDLReader:
         present = set(ids(api))
         # Only the instance that reported Steam ownership can confirm its
         # release. An alias with a lower ID may report a zero handle.
-        self.steam_instances = {path: ident for path, ident in self.steam_instances.items()
-                                if ident in present}
+        self.steam_instances = {path: entry for path, entry in self.steam_instances.items()
+                                if entry[0] in present}
         claimed = set()
         for i, (pad, key, vid, pid, path, name, _) in list(self.pads.items()):
             if (i not in present or key in cfg.ignored_devices or api.IsJoystickVirtual(i)
                     or not eligible(cfg, vid, pid, path, name)):
                 self.drop(i)
-            elif self._steam_owned(i, pad, path):
+            elif self._steam_owned(i, pad, path, key):
                 # Keep aliases of this endpoint out of the same rescan.
                 claimed.add(_endpoint(path))
                 self.drop(i)
@@ -183,7 +183,8 @@ class SDLReader:
                 continue
             path = (api.GetGamepadPathForID(i) or b"").decode(errors="replace")
             endpoint = _endpoint(path)
-            if not path or endpoint in claimed or self.steam_instances.get(endpoint, i) != i:
+            reserved = self.steam_instances.get(endpoint)
+            if not path or endpoint in claimed or (reserved and reserved[0] != i):
                 continue
             name = (api.GetGamepadNameForID(i) or b"Gamepad").decode(errors="replace")
             vid, pid = api.GetGamepadVendorForID(i), api.GetGamepadProductForID(i)
@@ -192,14 +193,21 @@ class SDLReader:
             pad = api.OpenGamepad(i)
             if not pad:
                 continue
-            # Steam already maps this input. Do not mirror it back to a virtual pad.
-            if self._steam_owned(i, pad, path):
-                claimed.add(endpoint)
-                api.CloseGamepad(pad)
-                continue
-            self.steam_instances.pop(endpoint, None)
             uid = api.GetGamepadSerial(pad) or path.lower().encode()
             key = f"sdl:{vid:04x}:{pid:04x}:" + sha256(uid).hexdigest()[:24]
+            # Different SDL backends can expose one serial over different
+            # paths. A later Steam alias also invalidates an earlier reader.
+            if self._steam_owned(i, pad, path, key):
+                claimed.add(endpoint)
+                api.CloseGamepad(pad)
+                for other, entry in list(self.pads.items()):
+                    if entry[1] == key:
+                        self.drop(other)
+                continue
+            self.steam_instances.pop(endpoint, None)
+            if any(owner_key == key for _, owner_key in self.steam_instances.values()):
+                api.CloseGamepad(pad)
+                continue
             if key in cfg.ignored_devices:
                 self.ignored_instances[i] = key, path
                 claimed.add(endpoint)
@@ -216,7 +224,7 @@ class SDLReader:
 
     def _can_poll(self, ident, pad, key, path):
         return (key not in self.hub.cfg.ignored_devices and self.api.GamepadConnected(pad)
-                and not self._steam_owned(ident, pad, path))
+                and not self._steam_owned(ident, pad, path, key))
 
     def pump(self):
         if not self.api:

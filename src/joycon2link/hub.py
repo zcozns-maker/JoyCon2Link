@@ -1716,6 +1716,7 @@ class Hub:
                     slot,
                     timestamp_us=time.time_ns() // 1000,
                     rail_buttons=hand.buttons if self._applied_mode(live) == "single" else 0,
+                    triggers=state.analog_triggers,
                     mirror_stick=False,
                 )
                 solo_states[-1] = (slot, live.address, state)
@@ -1729,6 +1730,11 @@ class Hub:
             devices: dict[str, PadState] = {}
             for _slot, address, state in solo_states:
                 devices[canonical_key(address)] = self._solo_hold_for(address).apply(state, now)
+            # Losing a motion slot must not reorder virtual controllers.
+            # Roster and layout changes still follow the requested slot order.
+            if (reuse_slots and devices.keys() == self._device_pads.keys()
+                    and tuple(devices) != tuple(self._device_pads)):
+                devices = {key: devices[key] for key in self._device_pads}
             for addr, aim in self.aim.items():
                 if aim.stick is None:
                     continue

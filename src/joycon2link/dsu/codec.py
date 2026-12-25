@@ -229,6 +229,8 @@ def decode_pad(packet: bytes) -> PadSample:
         left_y=sticks[1],
         right_x=sticks[2],
         right_y=sticks[3],
+        analog_dpad=tuple(data[24:28]),
+        analog_face=tuple(data[28:36]),
         timestamp_us=timestamp,
         accel=(ax, ay, az),
         pitch=pitch,

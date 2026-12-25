@@ -3,8 +3,10 @@
 #include "mapped.hpp"
 #include "player.hpp"
 #include <SDL3/SDL_gamepad.h>
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <string_view>
 
 namespace ucl::sdl3 {
 // An emulator can consume Steam's mapped input. A virtual-output bridge must
@@ -17,6 +19,23 @@ constexpr bool accepts(Purpose purpose, Uint64 steam_handle) noexcept {
 // Steam Virtual Gamepad can have a zero handle outside Steam's process.
 constexpr bool steam_mapped(Uint64 handle, Uint16 vendor, Uint16 product) noexcept {
     return handle != 0 || (vendor == 0x28de && product == 0x11ff);
+}
+
+// A remapper can expose a physical-looking VID/PID and no Steam handle.
+// Match explicit output markers in either SDL field without allocating.
+inline bool output_marker(const char* field) noexcept {
+    if (!field) return false;
+    const std::string_view text(field);
+    constexpr std::string_view markers[] = {
+        "steam virtual gamepad", "vigem", "joycon2link", "ucl gamepad", "uinput", "vxbox"
+    };
+    const auto matches = [](char c, char lower) {
+        return (c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c) == lower;
+    };
+    for (auto marker : markers)
+        if (std::search(text.begin(), text.end(), marker.begin(), marker.end(), matches) != text.end())
+            return true;
+    return false;
 }
 
 inline bool steam_mapped(SDL_Gamepad* pad) {
@@ -66,7 +85,8 @@ inline std::optional<Capabilities> capabilities(SDL_Gamepad* pad) {
 // The host owns SDL initialization, event pumping and the gamepad lifetime.
 inline std::optional<Report> read(SDL_Gamepad* pad, Purpose purpose, double deadzone = 0.) {
     if (!pad || !SDL_GamepadConnected(pad) ||
-        (purpose == Purpose::VirtualOutput && steam_mapped(pad)) ||
+        (purpose == Purpose::VirtualOutput && (steam_mapped(pad) ||
+            output_marker(SDL_GetGamepadName(pad)) || output_marker(SDL_GetGamepadPath(pad)))) ||
         !std::isfinite(deadzone) || deadzone < 0 || deadzone >= 1) return std::nullopt;
     static_assert(SDL_GAMEPAD_BUTTON_SOUTH == 0 && SDL_GAMEPAD_BUTTON_LEFT_PADDLE1 == 17);
     static_assert(SDL_GAMEPAD_AXIS_LEFTX == 0 && SDL_GAMEPAD_AXIS_RIGHT_TRIGGER == 5);

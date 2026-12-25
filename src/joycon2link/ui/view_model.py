@@ -58,6 +58,11 @@ class StickView:
     y: float
     in_deadzone: bool
 
+    def offset(self, travel: float) -> tuple[float, float]:
+        """Keep the drawn cap within its circular gate even on square input."""
+        scale = travel / max(1., math.hypot(self.x, self.y))
+        return self.x * scale, self.y * scale
+
 
 @dataclass(frozen=True)
 class ViewState:

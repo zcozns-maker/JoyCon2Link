@@ -110,6 +110,7 @@ def dsu_from_hand(
     packet_number: int = 0,
     mirror_stick: bool = True,
     rail_buttons: int = 0,
+    triggers: tuple[float, float] | None = None,
 ) -> PadSample:
     from joycon2link.protocol.report import Button
 
@@ -159,6 +160,14 @@ def dsu_from_hand(
         b1 |= BTN_L1
     if rail_buttons & Button.SR_R:
         b1 |= BTN_L2
+    # Mapped axes arrive left first. DSU carries R2 then L2, separately
+    # from the thresholded button bits. Digital-only pads retain full travel.
+    def trigger(index: int, button: Button) -> int:
+        value = triggers[index] if triggers else 0.
+        if value > 0.:
+            return round(min(value, 1.) * 255)
+        return _analog(bool(buttons & button))
+
     motion = hand.motion
     accel = motion.accel_g if motion else (0.0, -1.0, 0.0)
     pitch = motion.pitch_dps if motion else 0.0
@@ -201,8 +210,8 @@ def dsu_from_hand(
             _analog(bool(buttons & Button.Y)),
             _analog(bool(buttons & Button.R)),
             _analog(bool(buttons & Button.L)),
-            _analog(bool(buttons & Button.ZR)),
-            _analog(bool(buttons & Button.ZL)),
+            trigger(1, Button.ZR),
+            trigger(0, Button.ZL),
         ),
         timestamp_us=timestamp_us,
         accel=accel,

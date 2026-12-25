@@ -250,3 +250,29 @@ def test_ignore_between_feedback_commands(monkeypatch):
     api.SetGamepadLED.assert_not_called()
     assert not reader.pads
     reader.close()
+
+
+def test_steam_owns_same_serial_on_a_different_path(monkeypatch):
+    paths = {1: b"usb/first", 2: b"usb/second"}
+    reader = make_reader(monkeypatch, paths)
+    api = reader.api
+    api.GetGamepadSerial.side_effect = lambda i: b"shared" if i in (1, 3) else b"other"
+    reader.pump()
+    first, second = (reader.pads[i][1] for i in (1, 2))
+    reader.hub.on_hid_sample = Mock(wraps=reader.hub.on_hid_sample)
+    # Steam appears after the first backend has already opened the same pad.
+    paths[3] = b"hid/first"
+    api.GetGamepadSteamHandle.side_effect = lambda i: (1 << 42) if i == 3 else 0
+    reader.next_scan = 0
+    reader.pump()
+    assert [c.args[0] for c in reader.hub.on_hid_sample.call_args_list] == [second]
+    assert not reader.hub.controllers[first].connected
+    assert set(reader.pads) == {2}
+    # A failed reopen is not evidence that Steam released this controller.
+    api.OpenGamepad.side_effect = lambda i: None if i == 3 else i
+    reader.scan()
+    assert set(reader.pads) == {2}
+    del paths[3]
+    reader.scan()
+    assert reader.pads[1][1] == first and reader.pads[2][1] == second
+    reader.close()
