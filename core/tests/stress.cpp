@@ -9,6 +9,54 @@
 int main() {
     using namespace ucl;
     using namespace std::chrono_literals;
+    // Four concurrent players. BLE, wired common, mapped and a changing route.
+    PlayersTable<4> mixed;
+    UsbDecoder wired;
+    for (int i = 0; i < 4; ++i)
+        CHECK(mixed.reserve(101+i, i, Part::Full));
+    auto fourth = mixed.claim(104);
+    for (int i = 0; i < 10000; ++i) {
+        auto tick = PlayersTable<4>::Time{} + i * 300ms;
+        std::array<Byte, 64> payload{};
+        payload[0] = 5;
+        payload[1] = static_cast<Byte>(i);
+        payload[5] = 1;
+        payload[32] = 0xb2;
+        payload[33] = 0x0c; // 3250 mV
+        auto ble = decode_common(payload.data()+1, payload.size()-1);
+        payload[5] = 2;
+        auto usb = wired.decode(payload.data(), payload.size());
+        CHECK(ble && usb && ble->power && ble->power->millivolts == 3250);
+        Report mapped{};
+        mapped.buttons = 4;
+        mapped.mapped = MappedAxes{};
+        mapped.mapped->zr = 0.75f;
+        CHECK(fourth && !mixed.claim(104));
+        CHECK(mixed.update(101, *ble, tick));
+        CHECK(mixed.update(102, *usb, tick+1ms));
+        CHECK(mixed.update(103, mapped, tick+1ms));
+        auto old_route = *fourth;
+        auto next = i % 2 ? *usb : *ble;
+        next.buttons = 8;
+        fourth = mixed.handoff(old_route, next, tick+1ms);
+        CHECK(fourth && !mixed.submit(old_route, {}, tick+2ms));
+        CHECK(!mixed.close(old_route));
+        for (int slot = 0; slot < 4; ++slot) {
+            auto sample = mixed.sample(slot, Part::Full);
+            CHECK(sample && sample->buttons == (1u << slot));
+            if (slot == 2) CHECK(sample->mapped && sample->mapped->zr == 0.75f);
+        }
+        mixed.expire(tick+250ms);
+        CHECK(!mixed.sample(0, Part::Full));
+        CHECK(!mixed.update(101, *ble, tick+20ms));
+        for (int slot = 1; slot < 4; ++slot)
+            CHECK(mixed.sample(slot, Part::Full));
+        if (i % 16 == 0) {
+            CHECK(mixed.close(*fourth));
+            CHECK(!mixed.sample(3, Part::Full));
+            fourth = mixed.claim(104);
+        }
+    }
     std::mt19937 rng(427);
     PlayersTable<> table;
     PlayersTable<1> paired;

@@ -193,6 +193,10 @@ MIT licensed. Based on JoyCon2Link's report and rumble codecs. Layout references
 
 Standalone CMake builds include the optional `ucl_desktop` shared library. Set `-DUCL_DESKTOP_BRIDGE=OFF` to omit it. Embedding the headers with add_subdirectory does not build the bridge.
 
-Desktop calls the private `ucl_rumble_v1` function to encode a 17-byte vibration packet. It opens no controllers. Desktop keeps transport, timing and input ownership, and falls back to Python if the codec is absent or rejects the call. Emulator developers should use the C++ API. The private bridge is versioned independently.
+Desktop calls the private `ucl_rumble_v1` function to encode a 17-byte vibration packet and `ucl_decode_v1` to read common input reports. The decoder uses the same `decode_common` implementation as C++ hosts. It returns a presence mask and fixed-width values for sticks, buttons, motion, optical tracking, temperature and power. Missing fields stay absent. Custom offsets and mutable buffers use Python. The codec opens no controllers. Desktop keeps transport, timing and input ownership, and falls back to Python if the codec is absent or rejects the call. Emulator developers should use the C++ API. The private bridge is versioned independently.
 
-For a Windows Desktop build, configure Core into `build/core-desktop` and build the ucl_desktop target. Place the matching DLL at `build/core-desktop/ucl_desktop.dll` before running PyInstaller. Linux packaging uses `build/native/libucl_desktop.so`. CTest compares 4,096 packets with Python when Desktop sources and Python are available.
+For a Windows Desktop build, configure Core into `build/core-desktop` and build the ucl_desktop target. Place the matching DLL at `build/core-desktop/ucl_desktop.dll` before running PyInstaller. Linux packaging uses `build/native/libucl_desktop.so`. CTest compares 4,096 vibration packets and 8,192 input reports with Python when Desktop sources and Python are available.
+
+The controller stress test also covers 10,000 four-player cycles with common BLE reports, USB, mapped inputs and a fourth player switching routes. These simulations do not measure radio latency or physical feedback.
+
+For a longer check run `python tools/codec_soak.py build/core-desktop/ucl_desktop.dll --seconds 3600` from the repository root with your own built library. On Linux use the shared object path instead. The standalone process prints aggregate progress every minute and exits on the first mismatch. Keep the seed and frame number to reproduce a failure.

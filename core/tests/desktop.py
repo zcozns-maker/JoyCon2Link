@@ -28,3 +28,25 @@ for buf, size, motor in [(None, 17, 1), (guard, 16, 1), (guard, 17, 3)]:
     if fn(buf, size, 0, 0, 0, motor) or guard.raw != b"x" * 17:
         raise RuntimeError("Invalid buffer or motor was accepted")
 print("4096 native/desktop packets matched")
+
+from joycon2link.protocol import report
+from joycon2link.protocol.native import load_decoder
+
+decoder = load_decoder(lib)
+if decoder is None:
+    raise RuntimeError("Core decoder missing")
+for i in range(8192):
+    size = 8 + i % 73
+    raw = bytes(rng.randrange(256) for _ in range(size))
+    report._NATIVE_DECODE = None
+    expected_report = report.parse_input_report(raw)
+    report._NATIVE_DECODE = decoder
+    if decoder(raw) is None or report.parse_input_report(raw) != expected_report:
+        raise RuntimeError(f"Input mismatch at sample {i} length {size}")
+decode_fn = ctypes.CDLL(str(lib)).ucl_decode_v1
+decode_fn.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t]
+guard_words = (ctypes.c_int64 * 20)(*range(20))
+for raw, length, capacity in [(None, 64, 20), (bytes(7), 7, 20), (bytes(64), 64, 19)]:
+    if decode_fn(raw, length, guard_words, capacity) or list(guard_words) != list(range(20)):
+        raise RuntimeError("Invalid input modified output")
+print("8192 native/desktop input reports matched")

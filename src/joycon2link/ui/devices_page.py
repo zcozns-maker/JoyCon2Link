@@ -6,7 +6,7 @@ import sys
 from queue import Queue, Empty
 from threading import Thread
 from PySide6.QtCore import QTimer, Qt
-from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QFrame, QScrollArea,
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QBoxLayout, QFrame, QScrollArea,
                                QPushButton, QLabel, QComboBox, QMessageBox, QCheckBox)
 from joycon2link.config import resource_root
 from joycon2link.devices import devices, forget
@@ -107,6 +107,16 @@ def line(text):
     return label
 
 
+class ActionRow(QHBoxLayout):
+    """Allow the page to shrink before the resize event stacks the controls."""
+    def minimumSize(self):
+        size = super().minimumSize()
+        if self.direction() == QBoxLayout.LeftToRight:
+            size.setWidth(max((self.itemAt(i).minimumSize().width()
+                               for i in range(self.count())), default=0))
+        return size
+
+
 class DevicesPage(QWidget):
     def __init__(self, hub, parent=None):
         super().__init__(parent)
@@ -115,30 +125,34 @@ class DevicesPage(QWidget):
         self.current = None
         layout = QVBoxLayout(self)
         layout.addWidget(line("Use Joy-Con pairing for Switch 2 controllers. For other Bluetooth pads, select Scan and choose your device. USB receivers pair using their own controls."))
-        row = QHBoxLayout()
-        joy = QPushButton("Pair Joy-Con 2")
+        self.pairing_row = row = ActionRow()
+        layout.addLayout(row)
+        joy = QPushButton("Pair Joy-Con 2", self)
         joy.clicked.connect(lambda: self.begin_joy(""))
         row.addWidget(joy)
-        self.scan = QPushButton("Scan Windows Bluetooth")
+        self.scan = QPushButton("Scan Windows Bluetooth", self)
         self.scan.clicked.connect(lambda: self.start(None))
-        self.options = QComboBox()
+        self.options = QComboBox(self)
+        self.options.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.options.setMinimumWidth(150)
-        self.pair = QPushButton("Pair selected")
+        self.pair = QPushButton("Pair selected", self)
         self.pair.clicked.connect(lambda: self.start(self.options.currentData()))
         self.pair.setEnabled(False)
         for widget in (self.scan, self.options, self.pair):
-            widget.setVisible(sys.platform == "win32")
+            # Showing an unparented control creates a separate native window.
             row.addWidget(widget)
-        layout.addLayout(row)
+            if sys.platform != "win32":
+                widget.hide()
         self.message = line("Wake a remembered pad with a regular button. Disconnect keeps its pairing.")
         layout.addWidget(self.message)
-        self.sdl = QCheckBox("Use SDL3 for additional supported gamepads")
+        self.sdl = QCheckBox("Use SDL3 for extra pads")
+        self.sdl.setToolTip("Use SDL3 for additional supported gamepads")
         self.sdl.setChecked(hub.cfg.sdl_enabled)
         self.sdl.toggled.connect(self.toggle_sdl)
         from .pad_trial import open_trial
         compare = QPushButton("Compare controllers")
         compare.clicked.connect(lambda: open_trial(self))
-        features = QHBoxLayout()
+        self.actions_row = features = ActionRow()
         features.addWidget(self.sdl)
         features.addWidget(compare)
         from .roster import open_planner
@@ -149,6 +163,7 @@ class DevicesPage(QWidget):
         self.sdl_status = line("")
         layout.addWidget(self.sdl_status)
         self.blocked = QComboBox()
+        self.blocked.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         layout.addWidget(self.blocked)
         self.restore = QPushButton("Allow selected device again")
         self.restore.clicked.connect(self.allow_previous)
@@ -160,6 +175,19 @@ class DevicesPage(QWidget):
         self.timer.timeout.connect(self.refresh)
         self.timer.start(600)
         self.refresh()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        margins = self.layout().contentsMargins()
+        available = self.contentsRect().width() - margins.left() - margins.right()
+        for row in (self.pairing_row, self.actions_row):
+            widgets = [row.itemAt(i).widget() for i in range(row.count())]
+            visible = [w for w in widgets if not w.isHidden()]
+            required = sum(max(w.minimumWidth(), w.sizeHint().width()) for w in visible)
+            required += max(0, len(visible)-1) * row.spacing()
+            direction = QBoxLayout.TopToBottom if available < required else QBoxLayout.LeftToRight
+            if row.direction() != direction:
+                row.setDirection(direction)
 
     def begin_joy(self, address):
         self.hub.request_pair(address)

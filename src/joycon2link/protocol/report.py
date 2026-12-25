@@ -17,6 +17,11 @@ from enum import IntFlag
 from joycon2link.protocol.mouse import MouseSample, parse_mouse
 
 
+from joycon2link.protocol.native import bundled_decoder
+
+_NATIVE_DECODE = bundled_decoder()
+
+
 class Button(IntFlag):
     """Bits of the little-endian button word at offset 0x04.
 
@@ -94,11 +99,24 @@ def parse_input_report(
 ) -> InputReport:
     if len(data) < 8:
         raise ValueError(f"input report too short ({len(data)} bytes)")
+    if (_NATIVE_DECODE is not None and stick_offset == 10 and imu_offset == 48
+            and isinstance(data, bytes)):
+        v = _NATIVE_DECODE(data)
+        if v is not None:
+            flags = v[0]
+            return InputReport(
+                counter=v[1], buttons=Button(v[2]),
+                left_stick=(v[3], v[4]) if flags & 1 else None,
+                right_stick=(v[5], v[6]) if flags & 1 else None,
+                mouse=MouseSample(v[7], v[8], v[9], v[10]) if flags & 2 else None,
+                battery_mv=v[11] if flags & 4 else None,
+                charging_state=v[12] if flags & 4 else None,
+                temperature_raw=v[13] if flags & 8 else None,
+                accel=(v[14], v[15], v[16]) if flags & 16 else None,
+                gyro=(v[17], v[18], v[19]) if flags & 16 else None,
+            )
     counter = int.from_bytes(data[0:4], "little")
-    if len(data) >= 8:
-        buttons = Button(int.from_bytes(data[4:8], "little") & 0x03FFFFFF)
-    else:
-        buttons = Button(0)
+    buttons = Button(int.from_bytes(data[4:8], "little") & 0x03FFFFFF)
 
     left = right = None
     if len(data) >= stick_offset + 6:

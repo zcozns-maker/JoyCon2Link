@@ -247,10 +247,14 @@ class Model:
                         self.draw(box(x,41,46,7,3),1,"#594987",active="ZR" in self.state.pressed)
                     continue
                 top = 20 if self.sense else 17 if k == "pro2" else 12
+                travel = min(1., max(0., value))
+                # Pull the trigger toward its pivot independently of the bumper.
+                if self.solid:
+                    top += 3.5 * travel
                 shoulder = ramp(top-8,15,["#12141a","#60646f","#090b10"])
                 if k == "pro2":
                     shoulder = ramp(top-8,15,["#fff","#d7d7de","#a4a4ab"])
-                self.draw(box(x,top,46,15,7),-6,shoulder,
+                self.draw(box(x,top,46,15,7),-6+travel*4,shoulder,
                           "#87909c",active=bool(value))
                 self.draw(box(x,top+4,48,7,3),1,"#15171c","#929cab",active=key in self.state.pressed)
                 if value:
@@ -330,6 +334,13 @@ class Model:
         pale = self.sense and key != "HOME"
         if self.solid:
             self.draw(shape.translated(0,1.2),2,"#181824","#757886" if pale else "#0c0d10",2.3)
+            # Circular keycaps sit above the socket and sink on a press.
+            if direction is None and key in ("A", "B", "X", "Y") and not (
+                    self.kind == "gamecube" and key in ("X", "Y")):
+                height = 3 if down else 7
+                self.loft(circle(), [(2, x, y, r*.96, 23),
+                                     (height-.5, x, y, r, 140 if pale else 54),
+                                     (height, x, y, r, 182 if pale else 82)])
         colors = ["#fefeff","#e6e7f1","#c4c7d7","#edf0fb"] if pale else ["#707480","#242731","#08090c","#181a20"]
         if self.kind == "gamecube" and key in ("A","B","X","Y"):
             colors = {"A":["#53ebc2","#168d75","#006644"],

@@ -142,14 +142,19 @@ class SDLReader:
     def scan(self):
         api, cfg = self.api, self.hub.cfg
         present = set(ids(api))
-        for i, (_, key, vid, pid, path, name, _) in list(self.pads.items()):
-            if (i not in present or key in cfg.ignored_devices
+        normalize = ntpath.normcase if sys.platform == "win32" else os.path.normcase
+        claimed = set()
+        for i, (pad, key, vid, pid, path, name, _) in list(self.pads.items()):
+            if (i not in present or key in cfg.ignored_devices or api.IsJoystickVirtual(i)
                     or not eligible(cfg, vid, pid, path, name)):
+                self.drop(i)
+            elif api.GetGamepadSteamHandle(pad):
+                # Keep aliases of this endpoint out of the same rescan.
+                claimed.add(normalize(path))
                 self.drop(i)
         # Different SDL backends can report the same endpoint with different
         # instance IDs and serials. Preserve the existing reader across scans.
-        normalize = ntpath.normcase if sys.platform == "win32" else os.path.normcase
-        claimed = {normalize(entry[4]) for entry in self.pads.values()}
+        claimed.update(normalize(entry[4]) for entry in self.pads.values())
         for i in sorted(present):
             if i in self.pads or api.IsJoystickVirtual(i) or len(self.pads) >= 8:
                 continue
@@ -190,7 +195,8 @@ class SDLReader:
             self.next_scan = now + 1.
             self.scan()
         for i, (pad, key, vid, pid, path, name, imu) in list(self.pads.items()):
-            if not api.GamepadConnected(pad) or api.GetGamepadSteamHandle(pad):
+            if (key in self.hub.cfg.ignored_devices or not api.GamepadConnected(pad)
+                    or api.GetGamepadSteamHandle(pad)):
                 self.drop(i)
                 continue
             bits, left, right, triggers = decode(
@@ -205,7 +211,11 @@ class SDLReader:
                 left=left, right=right, motion=sample, battery_mv=None, path=path,
                 host_time=now, triggers=triggers, vendor=vid, product=pid, product_name=name,
                 motion_available=sample is not None)
-            for kind, value in self.hub.drain_feedback(key):
+            feedback = self.hub.drain_feedback(key)
+            if feedback and api.GetGamepadSteamHandle(pad):
+                self.drop(i)
+                continue
+            for kind, value in feedback:
                 if kind == "rumble" and isinstance(value, int):
                     intensity = min(255, max(0, value)) * 257
                     api.RumbleGamepad(pad, intensity, intensity, 120)
