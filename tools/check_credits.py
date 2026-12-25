@@ -54,6 +54,8 @@ def check(desktop=None, sdk=None):
             target = notices / name
             if not target.is_file() or not read(target):
                 errors.append(f"Missing notice: {target}")
+        for name in ("GPL-3.0-only.txt", "LGPL-3.0-only.txt"):
+            verify(ROOT / "third_party/qt" / name, notices / "qt" / name)
         if (notices / "INDEX.txt").is_file():
             for line in read(notices / "INDEX.txt").splitlines():
                 if "REVIEW" in line:

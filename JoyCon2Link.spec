@@ -81,3 +81,13 @@ coll = COLLECT(
     upx_exclude=[],
     name='UCL',
 )
+
+# Keep user-facing acknowledgments beside UCL.exe, including in portable previews.
+import shutil
+portable = Path(DISTPATH) / "UCL"
+for name in ("LICENSE", "NOTICE", "CREDITS.md", "core/CREDITS.md"):
+    (portable / name).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(root / name, portable / name)
+problems = runpy.run_path(str(root / "tools/check_credits.py"))["check"](desktop=portable)
+if problems:
+    raise SystemExit("\n".join(problems))

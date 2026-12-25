@@ -80,6 +80,11 @@ def stage(destination, platform):
             count = 1
         summary = f"{count} notice files" if count else "REVIEW - no wheel notice files"
         expression = dist.metadata.get("License-Expression", "")
+        if (key in {"pyside6", "shiboken6"} or key.startswith("pyside6-")) and (
+            "LGPL-3.0-only" in expression and "GPL-3.0-only" in expression
+        ):
+            summary = (f"{count} wheel notices, see qt/LGPL-3.0-only.txt and qt/GPL-3.0-only.txt "
+                       "for upstream license texts, https://code.qt.io/cgit/pyside/pyside-setup.git/")
         rows.append(f"{key} {dist.version} {expression} https://pypi.org/project/{key}/{dist.version}/  {summary}")
     (destination / "INDEX.txt").write_text("\n".join(rows) + "\n", encoding="utf-8")
 
