@@ -2,6 +2,7 @@
 #pragma once
 #include "player.hpp"
 #include <SDL3/SDL_gamepad.h>
+#include <array>
 #include <cmath>
 
 namespace ucl::sdl3 {
@@ -10,6 +11,45 @@ namespace ucl::sdl3 {
 enum class Purpose { HostInput, VirtualOutput };
 constexpr bool accepts(Purpose purpose, Uint64 steam_handle) noexcept {
     return purpose == Purpose::HostInput || steam_handle == 0;
+}
+
+// Snapshot of the open SDL mapping, independent of catalog matches. This
+// queries the host's SDL instance without enabling sensors or sending output.
+struct Capabilities {
+    Uint16 vendor{}, product{}, firmware{};
+    SDL_JoystickConnectionState connection{};
+    SDL_PowerState power{};
+    std::optional<int> battery_percent;
+    std::array<bool, SDL_GAMEPAD_BUTTON_COUNT> buttons{};
+    std::array<bool, SDL_GAMEPAD_AXIS_COUNT> axes{};
+    bool gyro{}, accelerometer{}, rumble{}, trigger_rumble{}, steam_input{};
+    int touchpads{};
+};
+
+inline std::optional<Capabilities> capabilities(SDL_Gamepad* pad) {
+    if (!pad || !SDL_GamepadConnected(pad)) return std::nullopt;
+    Capabilities out;
+    out.vendor = SDL_GetGamepadVendor(pad);
+    out.product = SDL_GetGamepadProduct(pad);
+    out.firmware = SDL_GetGamepadFirmwareVersion(pad);
+    out.connection = SDL_GetGamepadConnectionState(pad);
+    int percent = -1;
+    out.power = SDL_GetGamepadPowerInfo(pad, &percent);
+    if (percent >= 0 && percent <= 100) out.battery_percent = percent;
+    for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; ++i)
+        out.buttons[i] = SDL_GamepadHasButton(pad, SDL_GamepadButton(i));
+    for (int i = 0; i < SDL_GAMEPAD_AXIS_COUNT; ++i)
+        out.axes[i] = SDL_GamepadHasAxis(pad, SDL_GamepadAxis(i));
+    out.gyro = SDL_GamepadHasSensor(pad, SDL_SENSOR_GYRO);
+    out.accelerometer = SDL_GamepadHasSensor(pad, SDL_SENSOR_ACCEL);
+    out.touchpads = SDL_GetNumGamepadTouchpads(pad);
+    out.steam_input = SDL_GetGamepadSteamHandle(pad) != 0;
+    const auto props = SDL_GetGamepadProperties(pad);
+    if (!props || out.touchpads < 0) return std::nullopt;
+    out.rumble = SDL_GetBooleanProperty(props, SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN, false);
+    out.trigger_rumble = SDL_GetBooleanProperty(props, SDL_PROP_GAMEPAD_CAP_TRIGGER_RUMBLE_BOOLEAN, false);
+    if (!SDL_GamepadConnected(pad)) return std::nullopt;
+    return out;
 }
 
 // The host owns SDL initialization, event pumping and the gamepad lifetime.

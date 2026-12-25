@@ -10,6 +10,19 @@ For controllers already mapped by SDL 3.2+, include `<ucl/sdl3.hpp>` and link yo
 
 Pass the returned report to the selected player route. A missing report means the host should release that route. The adapter translates SDL positions into the upright Nintendo masks. Read face positions via `ucl::pressed(report, ucl::Face::South)` and physical labels via SDL_GetGamepadButtonLabel. Mapped sticks use positive up and analog triggers use 0 to 1 in `report.mapped`. Missing axes remain empty. Native 12-bit sticks stay separate. Rebuild consumers after this change to Report. This adapter covers standard buttons and axes. Motion, advanced feedback and specialty controls require additional integration. Run the virtual device check with `-DUCL_TEST_SDL3=ON` and an SDL build with virtual joysticks enabled.
 
+Call `ucl::sdl3::capabilities(pad)` when opening a pad and after a remap or reconnect. It returns an optional snapshot of the SDL mapping without activating sensors or motors. A missing snapshot means the pad is unavailable or the query failed.
+
+```cpp
+if (auto caps = ucl::sdl3::capabilities(pad)) {
+    const bool motion = caps->gyro && caps->accelerometer;
+    const bool analog_zl = caps->axes[SDL_GAMEPAD_AXIS_LEFT_TRIGGER];
+    const bool has_home = caps->buttons[SDL_GAMEPAD_BUTTON_GUIDE];
+    // Use these flags to decide which controls to offer in the host UI.
+}
+```
+
+The snapshot includes standard and trigger rumble, touchpad count, Steam Input handle presence, connection and power state. An absent battery percentage means unknown. Zero vendor, product or firmware values mean unavailable. SDL may expose a virtual controller or only a subset of the physical hardware. Treat these flags as reported features and keep physical test results separate. Refresh the snapshot for battery updates outside the input loop.
+
 The SDK includes a pinned [community mapping snapshot](catalog/source.json) under share/UCLCore/catalog. Include `<ucl/catalog.hpp>` and `<fstream>` in the host.
 
 ```cpp
