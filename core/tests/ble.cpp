@@ -55,5 +55,31 @@ int main() {
     s.begin(t,3);
     s.stop();
     CHECK(s.tick(t+100s) == Action::None);
+    // Hold A through a silent link, then reconnect with a neutral first sample.
+    s.begin(t, 1);
+    CHECK(s.tick(t) == Action::Connect && s.selected(t));
+    CHECK(s.tick(t+500ms) == Action::Activate);
+    ucl::Byte held[8] = {0, 0, 0, 0, 8, 0, 0, 0};
+    CHECK(s.receive(held, sizeof held, t+510ms));
+    CHECK(s.tick(t+759ms) == Action::None);
+    CHECK(s.sample() && s.sample()->pressed(ucl::Button::A));
+    CHECK(s.tick(t+760ms) == Action::None && !s.sample());
+    CHECK(s.phase() == Phase::Streaming);
+    CHECK(!s.receive(held, 7, t+3509ms)); // Invalid input cannot extend the deadline.
+    CHECK(!s.receive(held, sizeof held, t+3510ms));
+    CHECK(s.tick(t+3510ms) == Action::Close);
+    CHECK(s.phase() == Phase::Retry && !s.sample());
+    CHECK(s.tick(t+5509ms) == Action::None);
+    CHECK(s.tick(t+5510ms) == Action::Connect);
+    CHECK(s.selected(t+5520ms));
+    CHECK(!s.receive(held, sizeof held, t+6019ms));
+    CHECK(s.tick(t+6020ms) == Action::Activate);
+    const ucl::Byte neutral[8]{};
+    CHECK(s.receive(neutral, sizeof neutral, t+6021ms));
+    CHECK(s.sample() && s.sample()->buttons == 0);
+    CHECK(s.reports() == 2);
+    CHECK(s.tick(t+9021ms) == Action::Close);
+    CHECK(!s.sample() && s.phase() == Phase::End);
+    CHECK(s.tick(t+30s) == Action::None);
     return 0;
 }
