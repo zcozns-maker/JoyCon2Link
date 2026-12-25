@@ -98,3 +98,32 @@ jobs:
           cmake -S core -B build/check -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Wpedantic"
           cmake --build build/check --parallel 2
           ctest --test-dir build/check --output-on-failure
+
+  sdl-gamepad:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          repository: libsdl-org/SDL
+          ref: 96292a5b464258a2b926e0a3d72f8b98c2a81aa6 # release-3.2.20
+          path: build/sdl-source
+          persist-credentials: false
+      - name: Test the SDL adapter with a virtual gamepad
+        run: |
+          cmake -S build/sdl-source -B build/sdl -DCMAKE_BUILD_TYPE=Release \
+            -DSDL_TESTS=OFF -DSDL_TEST_LIBRARY=OFF -DSDL_EXAMPLES=OFF \
+            -DSDL_HIDAPI=ON -DSDL_HIDAPI_JOYSTICK=OFF -DSDL_VIRTUAL_JOYSTICK=ON \
+            -DSDL_UNIX_CONSOLE_BUILD=ON -DSDL_AUDIO=OFF -DSDL_RENDER=OFF \
+            -DSDL_GPU=OFF -DSDL_CAMERA=OFF -DCMAKE_INSTALL_PREFIX="$PWD/build/sdk-sdl"
+          cmake --build build/sdl --parallel 3
+          cmake --install build/sdl
+          cmake -S core -B build/pad -DUCL_TEST_SDL3=ON -DCMAKE_PREFIX_PATH="$PWD/build/sdk-sdl"
+          cmake --build build/pad --target ucl_sdl_check
+          ctest --test-dir build/pad -R virtual_gamepad --no-tests=error --output-on-failure

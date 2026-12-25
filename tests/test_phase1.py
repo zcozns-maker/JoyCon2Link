@@ -99,6 +99,7 @@ def test_sdl_hotplug_and_forget(monkeypatch):
     api = reader.api = Mock()
     monkeypatch.setattr(sdl, "ids", lambda _: [4])
     api.IsJoystickVirtual.return_value = False
+    api.GetGamepadSteamHandle.return_value = 0
     api.GetGamepadPathForID.return_value = b"test-path"
     api.GetGamepadNameForID.return_value = b"Test controller"
     api.GetGamepadVendorForID.return_value = 0x1234

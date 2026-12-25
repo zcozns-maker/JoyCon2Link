@@ -92,6 +92,7 @@ def load_sdl():
     bind("OpenGamepad", P, U)
     bind("CloseGamepad", None, P)
     bind("GetGamepadSerial", S, P)
+    bind("GetGamepadSteamHandle", c.c_uint64, P)
     bind("GamepadConnected", B, P)
     bind("GetGamepadButton", B, P, I)
     bind("GetGamepadAxis", c.c_int16, P, I)
@@ -154,6 +155,10 @@ class SDLReader:
             pad = api.OpenGamepad(i)
             if not pad:
                 continue
+            # Steam already maps this input. Do not mirror it back to a virtual pad.
+            if api.GetGamepadSteamHandle(pad):
+                api.CloseGamepad(pad)
+                continue
             uid = api.GetGamepadSerial(pad) or path.lower().encode()
             key = f"sdl:{vid:04x}:{pid:04x}:" + sha256(uid).hexdigest()[:24]
             if key in cfg.ignored_devices or any(x[1] == key for x in self.pads.values()):
@@ -175,7 +180,7 @@ class SDLReader:
             self.next_scan = now + 1.
             self.scan()
         for i, (pad, key, vid, pid, path, name, imu) in list(self.pads.items()):
-            if not api.GamepadConnected(pad):
+            if not api.GamepadConnected(pad) or api.GetGamepadSteamHandle(pad):
                 self.drop(i)
                 continue
             bits, left, right, triggers = decode(

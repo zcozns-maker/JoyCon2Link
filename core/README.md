@@ -4,6 +4,26 @@ A header-only C++17 library for emulator authors who already receive Switch 2 co
 
 The host chooses which devices and input paths to use, handles OS permissions, calibration, player bindings and motor scheduling. Optional USB and Qt Bluetooth readers are described below.
 
+## Mapped controllers, Steam Input and the offline catalog
+
+For controllers already mapped by SDL 3.2+, include `<ucl/sdl3.hpp>` and link your own `SDL3::SDL3` alongside `UCL::Core`. Keep your SDL event loop, device selection and Steam configuration. Read an open gamepad with `ucl::sdl3::read(pad, ucl::sdl3::Purpose::HostInput, 0.06f)`. Use `VirtualOutput` for a remapping bridge. It rejects a gamepad when SDL supplies a Steam Input handle. Zero means unavailable, so the host still needs to resolve duplicate devices. No Steam process, overlay or system settings are changed.
+
+Pass the returned report to the selected player route. A missing report means the host should release that route. The adapter translates SDL positions into the upright Nintendo masks. Read face positions via `ucl::pressed(report, ucl::Face::South)` and physical labels via SDL_GetGamepadButtonLabel. Mapped sticks use positive up and analog triggers use 0 to 1 in `report.mapped`. Missing axes remain empty. Native 12-bit sticks stay separate. Rebuild consumers after this change to Report. This adapter covers standard buttons and axes. Motion, advanced feedback and specialty controls require additional integration. Run the virtual device check with `-DUCL_TEST_SDL3=ON` and an SDL build with virtual joysticks enabled.
+
+The SDK includes a pinned [community mapping snapshot](catalog/source.json) under share/UCLCore/catalog. Include `<ucl/catalog.hpp>` and `<fstream>` in the host.
+
+```cpp
+std::ifstream db("gamecontrollerdb.txt"); // supply the installed file path
+if (db) {
+    for (const auto& entry : ucl::catalog::load(db)) {
+        // Filter entry.platform, entry.guid, entry.name and entry.hardware_id.
+        // entry.line contains the original SDL mapping.
+    }
+}
+```
+
+Entries are reference data. Loading them does not override SDL mappings, permit HID access or install drivers. Keep ambiguous matches separate. Do not use a product name or VID:PID to identify an individual unit. See CREDITS.md for provenance.
+
 ## Preventing duplicate input in an emulator
 
 If the host can see a physical device and a virtual copy, assign both the same stable key. Never group by model alone. Reserve one slot per physical hand, then claim the preferred source before subscribing. The example assumes the host already reserved key 12.

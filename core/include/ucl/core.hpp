@@ -25,6 +25,12 @@ struct Mouse {
 };
 struct Motion { std::array<int,3> accel, gyro; };
 struct Power { int millivolts, charging; };
+// Host-mapped input remains separate from native 12-bit stick readings.
+struct MappedAxes {
+    using Pair = std::array<float,2>;
+    std::optional<Pair> left, right;
+    std::optional<float> zl, zr;
+};
 struct Report {
     std::uint32_t counter{}, buttons{};
     std::optional<Stick> left, right;
@@ -32,6 +38,7 @@ struct Report {
     std::optional<Motion> motion;
     std::optional<Power> power;
     std::optional<int> temperature;
+    std::optional<MappedAxes> mapped;
     bool pressed(Button b) const noexcept {
         return (buttons & static_cast<std::uint32_t>(b)) != 0;
     }

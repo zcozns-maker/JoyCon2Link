@@ -44,3 +44,6 @@ addopts = "-q"
 
 [tool.setuptools.package-data]
 "joycon2link.ui" = ["tick.svg", "down.svg", "joycon2link.svg"]
+
+[tool.setuptools.data-files]
+"share/UCLCore/catalog" = ["core/catalog/*.txt", "core/catalog/*.json"]

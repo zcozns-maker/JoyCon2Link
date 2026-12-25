@@ -44,6 +44,17 @@ def check(desktop=None, sdk=None):
         if not dest.is_file() or read(src) != read(dest):
             errors.append(f"Missing or outdated: {dest}")
 
+    for root in (desktop, sdk):
+        if not root:
+            continue
+        if root == sdk:
+            catalog = root / "share/UCLCore/catalog"
+        else:
+            catalog = root / "core/catalog"
+            if not catalog.is_dir():
+                catalog = root / "_internal/core/catalog"
+        for name in ("gamecontrollerdb.txt", "source.json", "LICENSE.txt"):
+            verify(ROOT / "core/catalog" / name, catalog / name)
     if desktop:
         for name in ("LICENSE", "NOTICE", "CREDITS.md", "core/CREDITS.md"):
             verify(ROOT / name, desktop / name)

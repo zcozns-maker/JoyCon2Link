@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QComboBox, QLi
     QLabel, QTreeWidget, QTreeWidgetItem, QPushButton, QInputDialog)
 from joycon2link.dev_catalog import catalog, scan, connected, database, Device, identity
 from joycon2link.protocol.report import Button
+from joycon2link.controller_db import search
 from joycon2link.ui.profiles import names_for
 from random import sample
 from time import monotonic
@@ -33,6 +34,8 @@ class Catalog(QWidget):
         self.find.setPlaceholderText("Search model or hardware ID")
         self.filter = QComboBox()
         self.filter.addItems(["All","Supported","Partial","Untested","Unsupported","Detected","My tests"])
+        if not dongle:
+            self.filter.addItem("Community mappings")
         self.scan_button = QPushButton("Scan adapters" if dongle else "Scan controllers")
         for w in (self.find,self.filter,self.scan_button):
             tools.addWidget(w)
@@ -115,6 +118,18 @@ class Catalog(QWidget):
 
     def render(self):
         self.table.clear()
+        if self.filter.currentText() == "Community mappings":
+            self.rows = {}
+            self.table.setHeaderLabels(["Model", "VID:PID", "Platform", "SDL GUID"])
+            for record in search(self.find.text()):
+                item = QTreeWidgetItem([record.name, record.hardware_id or "Unknown",
+                                        record.platform, record.guid])
+                item.setToolTip(3, record.line)
+                self.table.addTopLevelItem(item)
+            self.table.setCurrentItem(self.table.topLevelItem(0))
+            self.detail()
+            return
+        self.table.setHeaderLabels(["Model","ID or family","Support","Features / evidence"])
         self.rows = catalog(self.dongle)
         for k,v in {**self.local,**self.found}.items():
             self.rows.setdefault(k,Device(k,v[0],"Untested","Local candidate"))
@@ -133,6 +148,15 @@ class Catalog(QWidget):
 
     def detail(self):
         item = self.table.currentItem()
+        if self.filter.currentText() == "Community mappings":
+            self.test.setEnabled(False)
+            self.review.setEnabled(False)
+            self.challenge.setEnabled(False)
+            count = self.table.topLevelItemCount()
+            self.info.setText(f"{count} SDL GameControllerDB mappings. Search a name, ID, GUID or platform. "
+                              "Hover over the GUID for bindings. UCL compatibility is unverified. "
+                              "Use Detected for live checks.")
+            return
         self.test.setEnabled(bool(item))
         key = item.text(1) if item else ""
         self.review.setEnabled(key in self.local)

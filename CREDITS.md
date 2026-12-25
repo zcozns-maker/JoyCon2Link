@@ -35,3 +35,7 @@ Supplemental texts come from [Qt Base 6.8.3](https://github.com/qt/qtbase/tree/v
 ## Review and testing tools
 
 [GitHub Actions](https://github.com/features/actions), [CodeQL](https://codeql.github.com/), [Dependabot](https://github.com/dependabot), [CodeRabbit](https://www.coderabbit.ai/), [Ruff](https://github.com/astral-sh/ruff), [mypy](https://github.com/python/mypy), [Hypothesis](https://github.com/HypothesisWorks/hypothesis), [pytest-cov](https://github.com/pytest-dev/pytest-cov), [coverage.py](https://coverage.readthedocs.io/), [pytest-timeout](https://github.com/pytest-dev/pytest-timeout) and [actionlint](https://github.com/rhysd/actionlint) support review and automated testing. See core/CREDITS.md for native testing tools.
+
+## Controller catalog
+
+[MDQ and SDL_GameControllerDB contributors](https://github.com/mdqinc/SDL_GameControllerDB/tree/3fcd764d7663159540146fc2840e044938581c1e) maintain the community mappings. Copyright (C) 1997-2025 Sam Lantinga. The original database and zlib notice ship together in the catalog directory. UCL adds lookup and browsing separately. [SDL contributors](https://github.com/libsdl-org/SDL) provide the gamepad, Steam handle and virtual joystick APIs. Community listings do not imply hardware testing or endorsement.

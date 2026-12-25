@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "source": "https://github.com/mdqinc/SDL_GameControllerDB",
+  "revision": "3fcd764d7663159540146fc2840e044938581c1e",
+  "file": "gamecontrollerdb.txt",
+  "license": "LICENSE.txt",
+  "sha256": "701c4f7ecb5d00a5cb40129aeb225601a1028868e94fa69c6d06d58b5ead322a",
+  "mappings": 2310,
+  "distinct_names": 963,
+  "status": "Community mappings. UCL support is evaluated separately."
+}

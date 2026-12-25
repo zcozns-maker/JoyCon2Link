@@ -9,6 +9,7 @@ python tools/package_notices.py dist/UCL/third_party linux
 cp LICENSE NOTICE CREDITS.md dist/UCL/
 mkdir -p dist/UCL/core
 cp core/CREDITS.md dist/UCL/core/
+cp -R core/catalog dist/UCL/core/
 cmake --install build/native --prefix "$PWD/dist/UCL-SDK"
 cmake -S core/tests/consumer -B build/consumer -DCMAKE_PREFIX_PATH="$PWD/dist/UCL-SDK"
 cmake --build build/consumer

@@ -16,6 +16,7 @@ class AttributionTest(unittest.TestCase):
             target = self.desktop / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / name, target)
+        shutil.copytree(ROOT / "core/catalog", self.desktop / "core/catalog")
         self.notices = self.desktop / "third_party"
         shutil.copytree(ROOT / "third_party/qt", self.notices / "qt")
         for file in ("INDEX.txt", "Python-LICENSE.txt"):
