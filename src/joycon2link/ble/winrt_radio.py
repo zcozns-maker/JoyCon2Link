@@ -13,7 +13,7 @@ The GATT session is unverified against a live controller.
 from __future__ import annotations
 
 import asyncio
-from contextlib import ExitStack
+from contextlib import AsyncExitStack
 import time
 import sys
 
@@ -448,7 +448,7 @@ async def _session(
     device = await bluetooth_device.from_bluetooth_address_async(numeric)
     if device is None:
         raise RuntimeError(f"Windows did not open {address}")
-    with ExitStack() as resources:
+    async with AsyncExitStack() as resources:
         resources.callback(device.close)
         try:
             from winrt.windows.devices.bluetooth import BluetoothCacheMode
@@ -596,10 +596,37 @@ async def _session(
             if found_vib.characteristics:
                 vib = found_vib.characteristics[0]
         except Exception as exc:
-            log.info("winrt: %s no vibration characteristic (%s)", address, exc)
+            log.warning("winrt: %s vibration discovery failed (%s)", model.label, exc)
+
+        counter = 0
+        needs_stop = False
+        pro = model is Model.PRO
+
+        async def write_vibration(high, low=None):
+            nonlocal counter, needs_stop
+            counter = (counter + 1) & 0x0F
+            packet = (encode_rumble_packet(counter, high, pro=pro) if low is None
+                      else encode_band_packet(counter, high, low, pro=pro))
+            # A cancelled write can still have reached the controller.
+            active = bool(high or low)
+            needs_stop = needs_stop or active
+            writer = data_writer()
+            writer.write_bytes(bytearray(packet))
+            status = await asyncio.wait_for(vib.write_value_async(writer.detach_buffer()), 1.0)
+            if status != status_ok.SUCCESS:
+                raise OSError(f"vibration write returned {status}")
+            needs_stop = active
+
+        async def stop_vibration():
+            if not needs_stop:
+                return
+            try:
+                if device.connection_status:
+                    await asyncio.wait_for(write_vibration(0), 0.2)
+            except Exception as exc:
+                log.warning("winrt: %s vibration stop failed (%s)", model.label, exc)
 
         async def pump_feedback() -> None:
-            counter = 0
             while not stop.is_set():
                 batch = hub.drain_feedback(address)
                 for kind, payload in batch:
@@ -626,59 +653,42 @@ async def _session(
                         continue
                     if kind != "rumble" or vib is None:
                         continue
-                    if payload == "direct":
-                        # Lichii Direct rumble: live level from the hub, stops on zero or timeout.
-                        started = asyncio.get_running_loop().time()
-                        while True:
-                            frame = hub.direct_rumble_frame(address)
-                            counter = (counter + 1) & 0x0F
-                            writer = data_writer()
-                            writer.write_bytes(bytearray(encode_band_packet(counter, *(frame or (0, 0)))))
-                            try:
-                                await asyncio.wait_for(vib.write_value_async(writer.detach_buffer()), 1.0)
-                            except Exception as exc:
-                                log.info("winrt: %s Direct rumble write failed (%s)", address, exc)
-                                break
-                            if frame is None:
-                                break
-                            if asyncio.get_running_loop().time() - started > 0.4:
-                                # Let queued LED writes through, then carry on.
-                                hub.continue_direct_rumble(address)
-                                break
-                            await asyncio.sleep(0.012)
-                        continue
-                    if payload == "mouse_toggle":
-                        start = asyncio.get_running_loop().time()
-                        for at, amplitude in rumble_steps(payload):
-                            await asyncio.sleep(max(0.0, start + at - asyncio.get_running_loop().time()))
-                            counter = (counter + 1) & 0x0F
-                            writer = data_writer()
-                            writer.write_bytes(bytearray(encode_rumble_packet(counter, amplitude)))
-                            try:
-                                await asyncio.wait_for(vib.write_value_async(writer.detach_buffer()), 1.0)
-                            except Exception as exc:
-                                log.info("winrt: %s mouse feedback write failed (%s)", address, exc)
-                                break
-                        continue
-                    level = int(payload) if isinstance(payload, (int, float)) else 0
-                    # Refresh the level the way the dongle path does; one packet
-                    # on its own is a pulse the hand cannot feel.
-                    until = asyncio.get_running_loop().time() + 0.25
-                    while level and asyncio.get_running_loop().time() < until:
-                        counter = (counter + 1) & 0x0F
-                        writer = data_writer()
-                        writer.write_bytes(
-                            bytearray(encode_rumble_packet(counter, amplitude_from_byte(level)))
-                        )
-                        try:
-                            await asyncio.wait_for(vib.write_value_async(writer.detach_buffer()), 1.0)
-                        except Exception as exc:
-                            log.info("winrt: %s rumble write failed (%s)", address, exc)
-                            break
-                        await asyncio.sleep(0.012)
+                    loop = asyncio.get_running_loop()
+                    start = loop.time()
+                    try:
+                        if payload == "direct":
+                            while True:
+                                frame = hub.direct_rumble_frame(address)
+                                await write_vibration(*(frame or (0, 0)))
+                                if frame is None:
+                                    break
+                                if loop.time() - start > 0.4:
+                                    hub.continue_direct_rumble(address)
+                                    break
+                                await asyncio.sleep(0.012)
+                        elif isinstance(payload, (int, float)):
+                            amplitude = amplitude_from_byte(int(payload))
+                            while amplitude and loop.time() - start < 0.25:
+                                await write_vibration(amplitude)
+                                await asyncio.sleep(0.012)
+                            await write_vibration(0)
+                        else:
+                            for at, amplitude in rumble_steps(payload):
+                                await asyncio.sleep(max(0.0, start + at - loop.time()))
+                                await write_vibration(amplitude)
+                    except Exception as exc:
+                        log.warning("winrt: %s rumble write failed (%s)", model.label, exc)
+                        await stop_vibration()
                 await asyncio.sleep(0.02)
 
-        resources.callback(asyncio.get_running_loop().create_task(pump_feedback()).cancel)
+        feedback = asyncio.create_task(pump_feedback())
+
+        async def finish_feedback():
+            feedback.cancel()
+            await asyncio.gather(feedback, return_exceptions=True)
+            await stop_vibration()
+
+        resources.push_async_callback(finish_feedback)
         hub.note(f"{model.label} reporting over Windows Bluetooth")
         async def report_shapes() -> None:
             while not stop.is_set():

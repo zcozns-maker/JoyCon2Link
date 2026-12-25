@@ -294,3 +294,58 @@ def test_bond_confirmation_never_passes_keywords_to_the_loop(monkeypatch, caplog
     text = chr(10).join(record.message for record in caplog.records)
     assert 'unexpected keyword argument' not in text, text
     assert 'bond confirmed by advert' in text, text
+
+
+def test_winrt_vibration_discovery_and_stop(monkeypatch):
+    from joycon2link.ble import winrt_radio as radio
+    from joycon2link.protocol.ids import vibration_uuid
+    from joycon2link.protocol.rumble import encode_band_packet, encode_rumble_packet
+
+    class Writer:
+        def write_bytes(self, data):
+            self.data = bytes(data)
+
+        def detach_buffer(self):
+            return self.data
+
+    async def run(model):
+        cfg = AppConfig(backend="winrt", feature_gap_s=0)
+        hub = Hub(cfg)
+        char = Mock()
+        char.write_client_characteristic_configuration_descriptor_async = AsyncMock(return_value=0)
+        char.write_value_async = AsyncMock(return_value=0)
+        vib = Mock()
+        vib.write_value_async = AsyncMock(return_value=0)
+        service = Mock()
+        service.get_characteristics_for_uuid_async = AsyncMock(
+            side_effect=[NS(characteristics=[c]) for c in (char, char, vib)])
+        device = Mock(connection_status=1)
+        device.get_gatt_services_for_uuid_async = AsyncMock(return_value=NS(status=0, services=[service]))
+        monkeypatch.setattr(radio, "_tune_connection", AsyncMock())
+        monkeypatch.setattr(radio, "_claim_bond", AsyncMock())
+        frames = iter([(120, 50), None])
+        hub.direct_rumble_frame = lambda address: next(frames)
+        queue = [("rumble", "direct"), ("rumble", 0), ("rumble", "mouse_toggle")]
+        hub.drain_feedback = lambda address: [queue.pop(0)] if queue else []
+        stop = asyncio.Event()
+        task = asyncio.create_task(_session(
+            1, "pad", model, cfg, hub, stop, {}, NS(from_bluetooth_address_async=AsyncMock(return_value=device)),
+            NS(NOTIFY=1), NS(SUCCESS=0), None, Writer, "0"*32, "1"*32, "2"*32, lambda **kw: [], None))
+        try:
+            for _ in range(100):
+                if vib.write_value_async.await_count >= 8:
+                    break
+                await asyncio.sleep(.01)
+            assert service.get_characteristics_for_uuid_async.await_args.args[0] == radio._uuid(vibration_uuid(model))
+            packets = [call.args[0] for call in vib.write_value_async.await_args_list]
+            pro = model is Model.PRO
+            assert packets[:3] == [encode_band_packet(1, 120, 50, pro=pro),
+                                   encode_band_packet(2, 0, 0, pro=pro),
+                                   encode_rumble_packet(3, 0, pro=pro)]
+            assert packets[-1] == encode_rumble_packet(8, 0, pro=pro)
+        finally:
+            stop.set()
+            await asyncio.wait_for(task, 2)
+
+    for model in (Model.LEFT, Model.RIGHT, Model.PRO):
+        asyncio.run(run(model))
