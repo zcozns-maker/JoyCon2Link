@@ -1,8 +1,23 @@
-# UCL Core 0.2.1 preview
+# UCL Core 0.3.0 preview
 
 A header-only C++17 library for emulator authors who already receive Switch 2 controller reports. It runs in your process without the UCL desktop app, Python, a socket or a background service. It has no third-party runtime dependencies.
 
 **What you supply** — device discovery, pairing, USB or BLE transport, controller initialization, reconnects, calibration, player assignments and motor scheduling. Keep your existing presets. If your emulator already decodes the same reports, choose one decoder per device to avoid duplicate input.
+
+## Experimental Bluetooth input
+
+The optional [Qt Bluetooth adapter](include/ucl/ble_qt.hpp) runs inside the host. It needs Qt 6.2+ Bluetooth and a running Qt event loop. The base library and wired reader remain Qt-free. No UCL desktop process or Python runtime is required. This first version covers common input on Joy-Con 2 left, right and Pro Controller 2. Hardware validation is pending.
+
+Build the [probe](examples/ble_probe.cpp) from the repository root with Qt development headers installed.
+
+```sh
+cmake -S core -B build/ble -DUCL_BUILD_BLE_PROBE=ON
+cmake --build build/ble --config Release --target ucl_ble_probe
+```
+
+Run `ucl_ble_probe` to scan for eight seconds. For a live test, close other controller apps, put one controller in SYNC mode and run `ucl_ble_probe --read left` (or `right` or `pro`). The read test requires exactly one matching SYNC advertisement. It subscribes to input, sends two session feature writes 500 ms apart and counts reports for five seconds. It never sends the console pairing command. The probe prints no device addresses. Exit codes are 0 for success, 1 for scan error, 2 for usage, 3 for selection failure, 4 for session failure and 5 for timeout or stale input. An empty scan is possible if the OS omits manufacturer data.
+
+For embedding, link `UCL::Core` and `Qt6::Bluetooth`. Use `ucl::ble::identify(info)` on Qt discovery results, let the user select a SYNC device, then call `QtConnection::start(info, 2)` for up to two retries on the same device. Accepted startup only schedules connection. Read `state().sample()` on the same event-loop thread and release all controls on an empty sample. Input expires after 250 ms of silence. Three seconds of silence after streaming triggers disconnect. Monitor `state().phase()` and `lastError()`. Call `stop()` before changing devices. Retries reuse the selected address. Changed addresses require a new scan. No persistent pairing, LED or vibration writes are included in this adapter.
 
 ## Button names and players
 
@@ -30,9 +45,9 @@ Link **UCL::USB** to discover and read wired Joy-Con 2 charging-grip hands direc
 
 Build the project as described below. Run `ucl_probe` to count interfaces or `ucl_probe --read` to count valid reports over five seconds. Exit codes 0, 1, 2, 3, 4 and 5 mean success, access error, invalid arguments, no matching interface, disconnected and missing reports respectively. On Linux the current user needs read access to the matching hidraw nodes.
 
-Use [the probe](examples/probe.cpp) as a minimal host. Call `ucl::usb::enumerate()` on a device worker, construct one `Connection` for each selected interface and call `poll()` every few milliseconds. Consume `sample()` on input. Release held controls on expiry or disconnect. On disconnect destroy the connection and enumerate again. Never use the enumeration order as a persistent player ID. The library opens devices read-only. It does not issue pairing, mode changes, LED or vibration writes. Only 0x05 supplies motion. Bluetooth pairing and GATT transport remain outside this release.
+Use [the probe](examples/probe.cpp) as a minimal host. Call `ucl::usb::enumerate()` on a device worker, construct one `Connection` for each selected interface and call `poll()` every few milliseconds. Consume `sample()` on input. Release held controls on expiry or disconnect. On disconnect destroy the connection and enumerate again. Never use the enumeration order as a persistent player ID. The library opens devices read-only. It does not issue pairing, mode changes, LED or vibration writes. Only 0x05 supplies motion. The optional Bluetooth adapter is independent of USB.
 
-Install with `cmake --install build --config Release --prefix /path/to/sdk`. For an installed SDK, set CMAKE_PREFIX_PATH to that prefix, call `find_package(UCLCore 0.2.1 CONFIG REQUIRED)` and link UCL::USB. When building from source, use the following instructions and substitute UCL::USB for UCL::Core if native access is needed.
+Install with `cmake --install build --config Release --prefix /path/to/sdk`. For an installed SDK, set CMAKE_PREFIX_PATH to that prefix, call `find_package(UCLCore 0.3.0 CONFIG REQUIRED)` and link UCL::USB. When building from source, use the following instructions and substitute UCL::USB for UCL::Core if native access is needed.
 
 ## Add to an emulator
 

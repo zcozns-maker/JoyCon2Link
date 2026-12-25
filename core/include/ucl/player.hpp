@@ -36,10 +36,10 @@ private:
         Key key{};
         InputState state{};
     };
-    std::array<std::array<Entry,3>, Players> slots{};
+    std::array<std::array<Entry,3>, Players> assignments{};
     Entry* find(Key key) noexcept {
         if (key)
-            for (auto& player : slots)
+            for (auto& player : assignments)
                 for (auto& entry : player)
                     if (entry.key == key) return &entry;
         return nullptr;
@@ -48,7 +48,7 @@ public:
     bool reserve(Key key, std::size_t player, Part part) noexcept {
         auto index = static_cast<unsigned>(part);
         if (!key || player >= Players || index >= 3) return false;
-        auto& group = slots[player];
+        auto& group = assignments[player];
         auto& target = group[index];
         if (target.key) return target.key == key;
         if (find(key)) return false;
@@ -70,13 +70,13 @@ public:
         if (auto* e = find(key)) *e = Entry{};
     }
     void expire(Time now, std::chrono::milliseconds timeout = std::chrono::milliseconds(250)) noexcept {
-        for (auto& group : slots)
+        for (auto& group : assignments)
             for (auto& e : group) e.state.expire(now, timeout);
     }
     std::optional<Report> sample(std::size_t player, Part part) const noexcept {
         auto index = static_cast<unsigned>(part);
         if (player >= Players || index >= 3) return std::nullopt;
-        return slots[player][index].state.sample();
+        return assignments[player][index].state.sample();
     }
 };
 } // namespace ucl
