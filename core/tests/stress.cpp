@@ -11,9 +11,27 @@ int main() {
     using namespace std::chrono_literals;
     std::mt19937 rng(427);
     PlayersTable<> table;
+    PlayersTable<1> paired;
+    if (!paired.reserve(1, 0, Part::Left) || !paired.reserve(2, 0, Part::Right)) return 1;
+    auto active = paired.claim(1);
+    auto peer = paired.claim(2);
+    if (!active || !peer) return 1;
     PlayersTable<>::Time now{};
     usb::Stream left(usb::Hand::left), right(usb::Hand::right);
     for (int i = 0; i < 100000; ++i, now += 1ms) {
+        // Repeated link switches must never disturb the other half of the pair.
+        Report fresh{};
+        fresh.counter = i;
+        CHECK(paired.submit(*peer, fresh, now));
+        auto stale = *active;
+        active = paired.handoff(stale, fresh, now);
+        CHECK(active && !paired.close(stale));
+        CHECK(!paired.submit(stale, {}, now + 1ms));
+        CHECK(!paired.handoff(stale, {}, now + 1ms));
+        CHECK(!paired.submit(*active, {}, now - 1ms));
+        auto l = paired.sample(0, Part::Left);
+        auto r = paired.sample(0, Part::Right);
+        CHECK(l && r && l->counter == fresh.counter && r->counter == fresh.counter);
         const auto length = i % 81;
         std::vector<Byte> data(length);
         for (auto& byte : data) byte = static_cast<Byte>(rng());

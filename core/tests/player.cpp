@@ -70,5 +70,21 @@ int main() {
     CHECK(rebound && !table.close(*ble));
     CHECK(table.submit(*rebound, r, t + 255ms));
     CHECK(table.close(*rebound) && !table.sample(1, Part::Full));
+    auto radio = table.claim(2);
+    CHECK(radio && table.submit(*radio, r, t + 310ms));
+    CHECK(!table.submit(*radio, {}, t + 309ms));
+    CHECK(!table.handoff(*radio, {}, t + 309ms));
+    CHECK(!table.handoff({2, 0}, {}, t + 311ms));
+    CHECK(table.sample(1, Part::Full)->pressed(Button::A));
+    auto wired = table.handoff(*radio, {}, t + 312ms);
+    CHECK(wired && wired->key == radio->key && wired->generation != radio->generation);
+    CHECK(!table.close(*radio) && !table.submit(*radio, r, t + 313ms));
+    CHECK(!table.handoff(*radio, r, t + 314ms));
+    CHECK(table.sample(1, Part::Full) && !table.sample(1, Part::Full)->buttons);
+    CHECK(table.submit(*wired, r, t + 315ms));
+    table.expire(t + 565ms);
+    CHECK(!table.submit(*wired, r, t + 564ms) && !table.sample(1, Part::Full));
+    CHECK(table.submit(*wired, {}, t + 565ms));
+    CHECK(table.close(*wired));
     return 0;
 }

@@ -47,6 +47,7 @@ from joycon2link.protocol.report import Button, parse_input_report
 from joycon2link.protocol.sticks import StickCalibrator
 
 log = logging.getLogger(__name__)
+WIRELESS_SOURCES = frozenset({"ble", "winrt", "bluez"})
 from joycon2link.dsu.codec import PadSample
 
 
@@ -558,7 +559,7 @@ class Hub:
             live.detail = "connected"
             if source == "usb":
                 for other in list(self.controllers.values()):
-                    if (other.connected and other.model is model and other.source in {"ble", "winrt"}
+                    if (other.connected and other.model is model and other.source in WIRELESS_SOURCES
                             and other.grip_report_state is True):
                         self.release_link(other.address)
                         self.detach(other.address, "Switched to USB")
@@ -605,7 +606,7 @@ class Hub:
                 self._usb_first_seen.pop(model, None)
             hold = self.on_usb_hold
             ble = [live.address for live in self.controllers.values()
-                   if live.model is model and live.connected and live.source in {"ble", "winrt", "bluez"}]
+                   if live.model is model and live.connected and live.source in WIRELESS_SOURCES]
         if present and not was:
             hook = self.on_grip_enumerated
             if hook:
@@ -672,7 +673,7 @@ class Hub:
             usb_streaming = self.usb_active(model)
             usb_present = model in self._usb_first_seen
             ble = [live for live in self.controllers.values()
-                   if live.model is model and live.connected and live.source in {"ble", "winrt", "bluez"}]
+                   if live.model is model and live.connected and live.source in WIRELESS_SOURCES]
             seated = any(live.grip_report_state is True for live in ble)
         return choose_transport(usb_present, usb_streaming, bool(ble), seated)
 
@@ -988,7 +989,7 @@ class Hub:
         now = self.clock()
         with self._lock:
             for live in list(self.controllers.values()):
-                if (live.source not in {"ble", "winrt"} or live.last_activity is None
+                if (live.source not in WIRELESS_SOURCES or live.last_activity is None
                         or not (live.connected or live.idle_sleeping)
                         or self.link_paused(live.address)):
                     continue
@@ -1145,7 +1146,7 @@ class Hub:
                 # In both wireless captures these two status bits cleared
                 # when the controller was seated in the charging grip.
                 seated = (data[7] & 0xC0) == 0
-                if live.source in {"ble", "winrt", "bluez"} and (self.usb_active(live.model)
+                if live.source in WIRELESS_SOURCES and (self.usb_active(live.model)
                                                         or (seated and self.usb_pending(live.model))):
                     log.info("%s: BLE report while the USB grip owns this hand; switching to USB",
                              live.model.label)
@@ -2226,7 +2227,7 @@ class Hub:
                         "address": live.address,
                         "connected": live.connected,
                         "has_input": live.has_input,
-                        "pc_link": live.source in {"ble", "winrt", "bluez"},
+                        "pc_link": live.source in WIRELESS_SOURCES,
                         "link_paused": live.address in self._paused_links,
                         "idle_sleeping": live.idle_sleeping,
                         "interval_ms": live.interval_ms,

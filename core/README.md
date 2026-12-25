@@ -48,12 +48,16 @@ auto source = players.claim(12);
 if (source) {
     // Save this token in this connection's callbacks.
     players.submit(*source, report, std::chrono::steady_clock::now());
-    // On link loss or handoff, close before claiming another source.
+    // On link loss without a replacement, close the old source.
     players.close(*source);
 }
 ```
 
-A competing claim fails. Forward only accepted input. Poll `expire` every tick. Silence releases held buttons but retains the current source until the host closes it. Delayed submissions and close events using the old token are rejected after a new claim. Tokens belong to one table on one thread. After the first claim, untagged updates are rejected until the reservation is released. Use `disconnect(key)` only for a host-forced reset.
+A competing claim fails. Forward only accepted input. Poll `expire` every tick. Silence releases held buttons but retains the current source. Tokens belong to one table on one thread. After the first claim, untagged updates are rejected until the reservation is released. Use `disconnect(key)` only for a host-forced reset.
+
+For a live switch from Bluetooth to a USB grip, wait for the first valid USB report from the same hand. Call `auto wired = players.handoff(bluetooth, firstUsbReport, receivedAt);` with the active route token and a host `steady_clock` timestamp. On success the USB report replaces the previous sample in the same slot. Keep the returned token with the USB callbacks and close the old transport. Late submissions and close events using the Bluetooth token are rejected. On failure leave the current connection in place.
+
+Use one monotonic clock for updates, handoffs and expiry. The table rejects reports older than the last accepted sample or the time it expired. Equal timestamps are accepted. Each transport remains responsible for its own controller connection and vibration stop.
 
 This works inside a cooperating host. It does not identify aliases automatically, install drivers or change which devices Steam or another game can see. Desktop can use the separate [HidHide project by Nefarius](https://docs.nefarius.at/projects/HidHide/) for Windows-wide device visibility rules.
 

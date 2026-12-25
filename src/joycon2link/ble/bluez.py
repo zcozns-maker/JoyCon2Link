@@ -94,6 +94,33 @@ async def session(client, model, cfg, hub, stop):
             hub.detach(address, "BlueZ session ended")
 
 
+def _blocked(hub, stop, address, model):
+    return (stop.is_set() or hub.link_paused(address) or hub.usb_scan_pending()
+            or hub.usb_blocks_ble(model))
+
+
+async def _connect_hand(factory, gate, device, address, model, cfg, hub, stop):
+    client = None
+    try:
+        async with gate:
+            # A grip may have appeared while another hand was connecting.
+            if _blocked(hub, stop, address, model):
+                return
+            client = factory(device, timeout=12)
+            await client.connect()
+        # USB enumeration can also race the connection itself.
+        if not _blocked(hub, stop, address, model):
+            await session(client, model, cfg, hub, stop)
+    except Exception as exc:
+        hub.note(f"BlueZ {model.label}: {exc}")
+    finally:
+        if client is not None:
+            try:
+                await asyncio.wait_for(client.disconnect(), 4)
+            except Exception:
+                log.debug("BlueZ disconnect failed", exc_info=True)
+
+
 async def run_bluez(cfg, hub, stop):
     from bleak import BleakClient, BleakScanner
     loop = asyncio.get_running_loop()
@@ -102,20 +129,6 @@ async def run_bluez(cfg, hub, stop):
     hub.dedicated = False
     hub.set_dongle("BlueZ • timing controlled by Linux")
     hub.note("Hold SYNC to connect. Linux Bluetooth does not take over console pairing.")
-
-    async def hand(device, address, model):
-        client = BleakClient(device, timeout=12)
-        try:
-            async with gate:
-                await client.connect()
-            await session(client, model, cfg, hub, stop)
-        except Exception as exc:
-            hub.note(f"BlueZ {model.label}: {exc}")
-        finally:
-            try:
-                await asyncio.wait_for(client.disconnect(), 4)
-            except Exception:
-                log.debug("BlueZ disconnect failed", exc_info=True)
 
     def ended(address, task):
         sessions.pop(address, None)
@@ -129,11 +142,13 @@ async def run_bluez(cfg, hub, stop):
         if stop.is_set() or address in sessions or loop.time() < next_try.get(address, 0):
             return
         model, sync = identify(address, ad.manufacturer_data, cfg)
-        if model is None or hub.usb_active(model) or hub.link_paused(address):
+        if model is None or _blocked(hub, stop, address, model):
             return
         if not hub.idle_reconnect_allowed(address, sync=sync, advertisement=True):
             return
-        task = sessions[address] = asyncio.create_task(hand(device, address, model))
+        task = sessions[address] = asyncio.create_task(
+            _connect_hand(BleakClient, gate, device, address, model, cfg, hub, stop)
+        )
         task.add_done_callback(lambda t: ended(address, t))
 
     def release(address):
