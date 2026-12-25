@@ -15,3 +15,9 @@ Use Joy-Con 2 controllers on Windows. Join two as one gamepad, split them betwee
 ## Emulator maintainers
 
 [Integration guide](docs/Emulator-integration.md) | [UCL Core for C++17](core/README.md)
+
+## In development
+
+[Roadmap](ROADMAP.md) · [Desktop Preview 13 and Core 0.3.0 source](https://github.com/zcozns-maker/UCL/tree/dev/native-linux) · [Linux and Steam Deck test builds](https://github.com/zcozns-maker/UCL/actions/workflows/linux-native.yml) · [Credits](https://github.com/zcozns-maker/UCL/blob/dev/native-linux/CREDITS.md)
+
+Preview 12 is the published Windows preview. The development branch adds controller search, hardware-free tests, expanded emulator setup and a shared vibration encoder. Physical device verification is ongoing.
