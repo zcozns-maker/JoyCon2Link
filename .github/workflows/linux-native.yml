@@ -33,7 +33,7 @@ jobs:
           python -m pip install '.[linux,dev]' 'pyinstaller>=6,<7'
       - name: Exercise Linux input and motion
         run: |
-          python -m pytest -o addopts= -q tests/test_linux_grip.py tests/test_linux.py tests/test_linux_check.py tests/test_dsu.py tests/test_grip_usb.py
+          python -m pytest -o addopts= -q tests/test_bluez_handoff.py tests/test_bluez_rumble.py tests/test_linux_grip.py tests/test_linux.py tests/test_linux_check.py tests/test_dsu.py tests/test_grip_usb.py
           python -m joycon2link --help
       - name: Freeze and smoke test
         run: UCL_TEST_X11=1 bash tools/linux/build.sh

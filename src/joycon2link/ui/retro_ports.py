@@ -11,7 +11,7 @@ class Ports(QDialog):
         self.resize(470, 250)
         box = QVBoxLayout(self)
         hint = QLabel("Close RetroArch first. Choose the device indices shown in RetroArch. "
-                      "Only existing player indices will change. Player 1 is required. "
+                      "Only existing player indices will change. Start at Player 1 and fill consecutive ports. "
                       "Each confirmed edit saves a backup beside retroarch.cfg.")
         hint.setWordWrap(True)
         box.addWidget(hint)
@@ -24,7 +24,7 @@ class Ports(QDialog):
         box.addWidget(browse)
         form = QFormLayout()
         self.ports = []
-        for i in range(2):
+        for i in range(4):
             combo = QComboBox()
             combo.addItem("Choose index" if i == 0 else "Keep current", None)
             for index in range(16):
@@ -58,8 +58,12 @@ class Ports(QDialog):
                     return
                 change = restore_preview(self.path, file)
             else:
-                a, b = [combo.currentData() for combo in self.ports]
-                change = preview(self.path, [a] if b is None else [a, b])
+                ports = [combo.currentData() for combo in self.ports]
+                while ports and ports[-1] is None:
+                    ports.pop()
+                if not ports or None in ports:
+                    raise ValueError("Choose consecutive ports starting with Player 1.")
+                change = preview(self.path, ports)
             if not change.summary:
                 QMessageBox.information(self, "RetroArch", "Already configured.")
                 return

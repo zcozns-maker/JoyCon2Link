@@ -16,6 +16,8 @@ int main(int argc, char** argv) {
     if (devices.size() < 664 || !guitar) return 5;
     std::ifstream input(argv[1]);
     auto db = load(input);
+    const auto index = hardware_index(devices, db);
+    if (index.size() <= devices.size() || hardware_index(index, db).size() != index.size()) return 8;
     std::set<std::string> names;
     bool valve = false;
     for (const auto& row : db) {

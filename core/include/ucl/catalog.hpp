@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include <utility>
 
 namespace ucl::catalog {
 namespace detail {
@@ -90,6 +91,8 @@ struct Mapping {
         group("Triggers", {"lefttrigger", "righttrigger"});
         group("Shoulders", {"leftshoulder", "rightshoulder"});
         group("Guide button", {"guide"});
+        group("Start and back", {"start", "back"});
+        group("Four paddles", {"paddle1", "paddle2", "paddle3", "paddle4"});
         group("Touchpad button", {"touchpad"});
         if (bound.count("paddle1") || bound.count("paddle2") || bound.count("paddle3") ||
             bound.count("paddle4")) result.push_back("Paddles");
@@ -150,5 +153,15 @@ inline std::vector<Device> load_devices(std::istream& input) {
                            line.substr(b+1,c-b-1), line.substr(c+1)});
     }
     return records;
+}
+// Merge reference evidence without turning product identifiers into device identities.
+inline std::vector<Device> hardware_index(std::vector<Device> devices,
+                                          const std::vector<Mapping>& mappings) {
+    std::set<std::pair<std::string, std::string>> seen;
+    for (const auto& d : devices) seen.emplace(d.hardware_id, d.name);
+    for (const auto& m : mappings)
+        if (!m.hardware_id.empty() && seen.emplace(m.hardware_id, m.name).second)
+            devices.push_back({m.hardware_id, "Community mapping", m.name, "gamecontrollerdb.txt"});
+    return devices;
 }
 } // namespace ucl::catalog

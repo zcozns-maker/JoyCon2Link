@@ -47,3 +47,7 @@ Supplemental texts come from [Qt Base 6.8.3](https://github.com/qt/qtbase/tree/v
 [MDQ and SDL_GameControllerDB contributors](https://github.com/mdqinc/SDL_GameControllerDB/tree/3fcd764d7663159540146fc2840e044938581c1e) maintain the community mappings. Copyright (C) 1997-2025 Sam Lantinga. The original database and zlib notice ship together in the catalog directory. UCL adds lookup and browsing separately. [SDL contributors](https://github.com/libsdl-org/SDL) provide the gamepad, Steam handle and virtual joystick APIs. Community listings do not imply hardware testing or endorsement.
 
 The hardware index is a UCL adaptation of [SDL joystick device groups](https://github.com/libsdl-org/SDL/blob/f00dc919ca35b9756316e86c4777392de442f9b2/src/joystick/SDL_joystick.c) and [Valve's controller descriptions](https://github.com/libsdl-org/SDL/blob/f00dc919ca35b9756316e86c4777392de442f9b2/src/joystick/controller_list.h). Credit to Sam Lantinga, Valve Corporation and SDL contributors. The catalog includes SDL-NOTICES.txt with the upstream notices.
+
+## Development tools and models
+
+The catalog comparison uses [SDL](https://github.com/libsdl-org/SDL) controller lists and [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) community mappings. The [Core credits](core/CREDITS.md) cover protocol authors and source notices. UCL contributors created the procedural controller geometry using Qt for Python. Model names identify compatible designs and remain the property of their respective owners.

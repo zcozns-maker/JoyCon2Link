@@ -1,0 +1,48 @@
+name: Controller catalog review
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev/native-linux]
+    paths: ['core/catalog/**', 'tools/catalog_review.py', 'tools/import_sdl_devices.py', '.github/workflows/catalog-review.yml']
+  schedule:
+    - cron: '31 13 * * 1'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v4
+        with:
+          repository: mdqinc/SDL_GameControllerDB
+          path: build/community
+          persist-credentials: false
+          sparse-checkout: gamecontrollerdb.txt
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: libsdl-org/SDL
+          path: build/sdl
+          persist-credentials: false
+          sparse-checkout: |
+            src/joystick/SDL_joystick.c
+            src/joystick/controller_list.h
+          sparse-checkout-cone-mode: false
+      - name: Compare data only
+        run: |
+          python tools/catalog_review.py build/community/gamecontrollerdb.txt build/sdl/src/joystick/SDL_joystick.c build/sdl/src/joystick/controller_list.h build/review
+          git -C build/community rev-parse HEAD > build/review/community-revision.txt
+          git -C build/sdl rev-parse HEAD > build/review/sdl-revision.txt
+          cp core/catalog/{LICENSE.txt,source.json,SDL-NOTICES.txt} core/CREDITS.md build/review/
+          cat build/review/changes.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UCL-catalog-review
+          path: build/review

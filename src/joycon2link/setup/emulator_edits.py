@@ -73,8 +73,12 @@ def switch_fields(body, cfg, grip, motion_only):
     if len(current) != 1:
         raise ValueError("Unsupported DSU server settings.")
     servers = [s.strip() for s in current[0].strip().strip('"').split(",") if s.strip()]
-    if any(not re.fullmatch(r"[\w.-]+:\d+", s) for s in servers):
+    if any(not re.fullmatch(r"[\w.-]+:[0-9]{1,5}", s) for s in servers):
         raise ValueError("Unsupported DSU server list.")
+    endpoints = [(host.casefold(), int(port)) for host, port in
+                 (s.rsplit(":", 1) for s in servers)]
+    if len(set(endpoints)) != len(endpoints) or any(not 1 <= p <= 65535 for _, p in endpoints):
+        raise ValueError("Resolve duplicate or invalid UDP servers in the emulator first.")
     mapping = LichiiMappings(cfg, servers)
     updates = {"udp_input_servers": '"'+",".join(mapping.servers)+'"',
                "enable_udp_controller": "true", "motion_enabled": "true"}
@@ -102,20 +106,34 @@ def cemu(text, player, index, path):
         raise ValueError("Invalid Cemu XML.") from exc
     nodes = root.findall("controller")
     if (root.tag != "emulated_controller" or len(nodes) != 1 or
+            len(nodes[0].findall("api")) != 1 or len(nodes[0].findall("display_name")) > 1 or
             nodes[0].findtext("api") != "XInput" or len(nodes[0].findall("uuid")) != 1):
         raise ValueError("Select a profile with exactly one XInput controller.")
     old = nodes[0].findtext("uuid")
     if old not in ("0", "1", "2", "3") or text.count("<uuid>") != 1:
         raise ValueError("Unsupported XInput identifier.")
-    changed = text.replace(f"<uuid>{old}</uuid>", f"<uuid>{index}</uuid>")
-    changed = changed.replace(f"<display_name>Controller {int(old)+1}</display_name>",
-                              f"<display_name>Controller {index+1}</display_name>")
+    start, opening, rest = text.partition("<controller>")
+    body, closing, end = rest.partition("</controller>")
+    marker = f"<uuid>{old}</uuid>"
+    if (not opening or not closing or text.count(opening) != 1 or
+            marker not in body or "<?" in body or len(nodes[0].find("uuid"))):
+        raise ValueError("Use a standard numeric Cemu identifier.")
+    body = body.replace(marker, f"<uuid>{index}</uuid>")
+    label = f"Controller {int(old)+1}"
+    if nodes[0].findtext("display_name") == label and body.count("<display_name>") == 1:
+        body = body.replace(f"<display_name>{label}</display_name>",
+                            f"<display_name>Controller {index+1}</display_name>")
+    changed = start + opening + body + closing + end
+    if ET.fromstring(changed).findtext("controller/uuid") != str(index):
+        raise ValueError("Could not verify the new Cemu identifier.")
     return changed, f"P{player} XInput index {old} → {index}"
 
 
 def preview(app, path, player, index, cfg, grip, motion_only=True):
     path = target(app, path)
-    if player not in (1,2) or type(index) is not int or not 0 <= index <= 3:
+    limit = 2 if app in SWITCH else 4
+    if (type(player) is not int or not 1 <= player <= limit or
+            type(index) is not int or not 0 <= index <= 3):
         raise ValueError("Select a player and index 0–3.")
     before = read(path)
     text = before.decode("utf-8-sig")
@@ -132,7 +150,9 @@ def preview(app, path, player, index, cfg, grip, motion_only=True):
             fields, players = switch_fields(body, cfg, grip, motion_only)
             body = update_fields(body, fields)
             action = "motion only" if motion_only else "replace buttons, sticks, type, connection and motion"
+            names = [k for k in fields if not k.endswith("\\default")]
             summary = f"{players} · {grip['layout']} · {action}. Enable UDP and motion globally."
+            summary += f"\n{len(names)} settings targeted. Local DSU port {cfg.dsu_port}."
         elif app == "Dolphin":
             match = re.search(r"(?m)^Device[ \t]*=[ \t]*((?:WGInput|XInput|SDL)/)(\d+)(/[^\r\n]+)", body)
             if re.search(r"(?:WGInput|XInput|SDL)/[0-9]+/", re.sub(r"(?m)^Device[ \t]*=.*$", "", body)):

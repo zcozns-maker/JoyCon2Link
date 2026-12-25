@@ -11,6 +11,10 @@ UNVERIFIED on hardware in this project.
 
 from __future__ import annotations
 
+from .native import bundled_encoder
+
+_NATIVE = bundled_encoder()
+
 HF_FREQ = 0x187
 LF_FREQ = 0x112
 FULL_AMPLITUDE = 0x1C5
@@ -83,6 +87,10 @@ def encode_band_packet(counter: int, high_amp: int, low_amp: int, *, pro: bool =
 
     high_amp = max(0, min(FULL_AMPLITUDE, int(high_amp)))
     low_amp = max(0, min(FULL_AMPLITUDE, int(low_amp)))
+    if _NATIVE is not None:
+        packet = _NATIVE(counter, high_amp, low_amp, pro)
+        if packet is not None:
+            return packet
     frame = pack_subframe(HF_FREQ, high_amp, LF_FREQ, low_amp)
     head = bytes([0x02 if pro else 0x01, 0x50 | (counter & 0x0F)])
     return head + frame + bytes(10)

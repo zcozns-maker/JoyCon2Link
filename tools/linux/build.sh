@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 python -m PyInstaller --noconfirm --clean --onedir --name UCL \
+  --add-binary "build/native/libucl_desktop.so:native" \
   --collect-data joycon2link.ui --collect-submodules bleak.backends.bluezdbus \
   --collect-all libusb_package --hidden-import hid --hidden-import evdev \
   --hidden-import dbus_fast --paths tools --paths src tools/linux/launch.py

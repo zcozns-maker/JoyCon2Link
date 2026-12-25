@@ -22,6 +22,9 @@ datas.append((str(root / "core/CREDITS.md"), "core"))
 datas.append((str(root / "firmware"), "firmware"))
 datas.append((str(root / "patches"), "patches"))
 binaries = []
+bridge = root / "build" / "core-desktop" / "ucl_desktop.dll"
+if bridge.is_file():
+    binaries.append((str(bridge), "native"))
 monitor = root / "native" / "jc2l_gamepads.dll"
 if monitor.is_file():
     binaries.append((str(monitor), "native"))

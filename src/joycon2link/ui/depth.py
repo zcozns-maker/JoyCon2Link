@@ -1,4 +1,5 @@
 """Procedural controller models. Project sections at physical heights in a common camera."""
+from functools import lru_cache
 from math import cos, sin, pi
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (QColor, QLinearGradient, QPainterPath,
@@ -31,6 +32,19 @@ def glow(x, y, radius, colors):
     for i, color in enumerate(colors):
         g.setColorAt(i/(len(colors)-1), QColor(color))
     return g
+
+
+@lru_cache(maxsize=24)
+def perimeter(kind):
+    path = outline_for(kind)
+    length = path.length()
+    return tuple(path.pointAtPercent(path.percentAtLength(i * length / 128))
+                 for i in range(128))
+
+
+@lru_cache(maxsize=1)
+def circle():
+    return tuple(QPointF(cos(i*pi/16), sin(i*pi/16)) for i in range(32))
 
 
 class Model:
@@ -130,15 +144,49 @@ class Model:
         center = path.boundingRect().center()
         p.fillPath(path.translated(x-center.x(),y-center.y()),ink)
 
+    def loft(self, points, rings):
+        """Connect projected cross-sections with lit faces, back to front."""
+        painter = self.p
+        faces = []
+        previous = None
+        winding = 1 if sum(a.x()*b.y()-b.x()*a.y()
+                           for a, b in zip(points, points[1:]+points[:1])) > 0 else -1
+        for z, x, y, radius, value in rings:
+            self.plane(z)
+            ring = [self.planes[z].map(QPointF(x+q.x()*radius, y+q.y()*radius))
+                    for q in points]
+            if previous is not None:
+                for i, c in enumerate(ring):
+                    a, b, d = previous[i-1], previous[i], ring[i-1]
+                    dx, dy = c.x()-d.x(), c.y()-d.y()
+                    if winding * (dx*(d.y()-a.y())-dy*(d.x()-a.x())) <= 0:
+                        continue
+                    length = max(.001, (dx*dx+dy*dy)**.5)
+                    light = .74 + .42*winding*(dx-.45*dy)/length
+                    shade = int(value*light)
+                    q = points[i]
+                    depth = ((y+q.y()*radius-self.cy)*sin(self.pitch)+z*cos(self.pitch))*cos(self.yaw)
+                    depth -= (x+q.x()*radius-self.cx)*sin(self.yaw)
+                    faces.append((depth, QColor(shade, shade+3, shade+10), QPolygonF([a,b,c,d])))
+            previous = ring
+        painter.save()
+        painter.resetTransform()
+        for _, color, face in sorted(faces, key=lambda item: item[0]):
+            painter.setPen(QPen(color, .75))
+            painter.setBrush(color)
+            painter.drawPolygon(face)
+        painter.restore()
+
     def shell(self):
         p, k, w = self.p, self.kind, self.w
         shell = outline_for(k)
         if self.solid:
-            # Loft the curved lip and rubber mid-frame behind the face plate.
-            for z, inset, color in ((-28,.94,"#080a0e"),(-24,.98,"#24272d"),(-20,1,"#42464c"),
-                                    (-15,1,"#16181e"),(-10,1,"#090b0f"),(-6,1,"#5b6470"),(-3,1,"#252a33")):
-                t = QTransform().translate(self.cx,self.cy).scale(inset,inset).translate(-self.cx,-self.cy)
-                self.draw(t.map(shell), z, color, None)
+            rings = [(-28, .91, 16), (-24, .97, 49), (-19, .996, 66),
+                     (-11, 1, 35), (-8, .996, 17), (-5, 1, 89), (0, 1, 61)]
+            cap = QTransform().translate(self.cx*.09, self.cy*.09).scale(.91, .91)
+            self.draw(cap.map(shell), -28, "#11141b", None)
+            self.loft(perimeter(k), [(z, self.cx*(1-r), self.cy*(1-r), r, v)
+                                     for z, r, v in rings])
         palette = {
             "ds4": ("#f7f9ff","#a6a9af","#676a71","#32353c","#17191f","#0b0d10"),
             "dualsense": ("#fdfefe","#e0e3ea","#d0d3dc","#d1d5e1","#bfc4d4","#787c89"),
@@ -324,8 +372,9 @@ class Model:
         r *= .78
         h = 13 if down else 18
         if self.solid:
-            for z in (6,10,h-2):
-                self.draw(oval(x,y,r),z,"#111216","#22242a")
+            bx, by = self.anchors[anchor]
+            self.loft(circle(), [(3, bx, by, r*.67, 20), (h-5, x, y, r*.77, 38),
+                                 (h-3, x, y, r, 68), (h, x, y, r, 42)])
         self.draw(oval(x,y,r),h,ramp(y-r,r*2,["#777d89","#21252c","#15171e","#08090b"]),
                   HOT if down or not s.in_deadzone else edge,1.3)
         self.draw(oval(x,y,r*.74),h+1,glow(x,y+r*.75,r*1.6,["#4d515b","#292c32","#111215"]),

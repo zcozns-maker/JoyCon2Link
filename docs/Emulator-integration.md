@@ -204,3 +204,13 @@ python -m pytest tests/test_dsu.py tests/test_emulator_edits.py tests/test_retro
 ```
 
 Keep a separate result for each emulator revision and platform. Include a restore test after unrelated settings edits. Add new hardware checks to the [checklist catalog](../src/joycon2link/diag/checklists.py).
+
+## Testing profile changes in Preview 13
+
+Close the emulator and choose a disposable copy first. Review changes locally. Keep backup files private because they contain the full configuration. Restore through the same editor before making further edits.
+
+- **Eden and Eglantine** use Manual DSU. Start with motion only. The preview identifies the affected players, setting count and local port. Resolve duplicate endpoints in the emulator first.
+- **Dolphin, PCSX2 and Cemu** can retarget an existing P1–P4 profile to device 0–3. PCSX2 uses the numbered Pad section. Check multitap assignments in the emulator. Cemu requires a single XInput controller and a matching filename such as controller3.xml for P4.
+- **RetroArch** can update up to four consecutive player indices starting at P1. Check for conflicts with any unchanged ports.
+
+These are configuration editors. No emulator binary or game patch is installed. A file round trip alone cannot verify gameplay.

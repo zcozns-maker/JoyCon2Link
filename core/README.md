@@ -188,3 +188,11 @@ Before claiming hardware support, test both hands, wake and reconnect, buttons h
 See [CREDITS.md](CREDITS.md) for project contributors, protocol researchers and integration references.
 
 MIT licensed. Based on JoyCon2Link's report and rumble codecs. Layout references include [Switch 2 controller research](https://github.com/ndeadly/switch2_controller_research), [joycon2android](https://github.com/JoeGeC/joycon2android) and the [SDL Switch 2 driver](https://github.com/libsdl-org/SDL). Independent project, unaffiliated with Nintendo.
+
+## Desktop bridge
+
+Standalone CMake builds include the optional `ucl_desktop` shared library. Set `-DUCL_DESKTOP_BRIDGE=OFF` to omit it. Embedding the headers with add_subdirectory does not build the bridge.
+
+Desktop calls the private `ucl_rumble_v1` function to encode a 17-byte vibration packet. It opens no controllers. Desktop keeps transport, timing and input ownership, and falls back to Python if the codec is absent or rejects the call. Emulator developers should use the C++ API. The private bridge is versioned independently.
+
+For a Windows Desktop build, configure Core into `build/core-desktop` and build the ucl_desktop target. Place the matching DLL at `build/core-desktop/ucl_desktop.dll` before running PyInstaller. Linux packaging uses `build/native/libucl_desktop.so`. CTest compares 4,096 packets with Python when Desktop sources and Python are available.

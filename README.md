@@ -1,11 +1,18 @@
-# UCL native USB and Linux development builds
+# Universal Controller Link
 
-This branch uses the public Preview 9 desktop code with Linux USB input and UCL Core 0.3.0 preview. The stable Windows installer is unchanged.
+**Development branch · Desktop Preview 13 and UCL Core 0.3.0 preview**
 
-[Linux and Deck builds](https://github.com/zcozns-maker/UCL/actions/workflows/linux-native.yml) | [Setup and testing](tools/linux/README.md) | [UCL Core SDK](core/README.md) | [Emulator guide](docs/Emulator-integration.md)
+Play with joined or split Joy-Con 2 controllers, route motion to emulators, or integrate the C++17 library directly into your project.
 
-Open a successful run and download the artifact. Extract one matching tarball. Linux and Steam Deck use the same x86-64 engine. On Deck use Desktop Mode and start SteamDeck.sh. No Proton required.
+[Stable Windows installer](https://github.com/zcozns-maker/UCL/releases/tag/v0.2.5) · [Windows Preview 12](https://github.com/zcozns-maker/UCL/releases/tag/v0.2.6.dev12) · [Roadmap](ROADMAP.md)
 
-For developers, the SDK archive contains the static USB library, headers, CMake package and device probe. Test with a wired Joy-Con 2 grip. An optional Qt Bluetooth input probe is available from source. Hardware validation is pending.
+## Players
 
-[Contributors and credits](CREDITS.md)
+- **Windows** — follow the [preview setup guide](docs/Preview-setup.md). Use one input route per controller when Steam or another remapper is active.
+- **Linux and Steam Deck** — download the matching x86-64 archive from a successful [Actions run](https://github.com/zcozns-maker/UCL/actions/workflows/linux-native.yml). On Deck, extract it in Desktop Mode and run `SteamDeck.sh`. See [Linux setup](tools/linux/README.md) for permissions and hardware checks.
+
+## Developers
+
+[Core SDK](core/README.md) · [Emulator integration](docs/Emulator-integration.md) · [Checks](https://github.com/zcozns-maker/UCL/actions) · [Credits](CREDITS.md)
+
+Core works without the desktop app. The packaged app can use Core for vibration encoding while Desktop manages connections. Run `python tools/controller_lab.py` from a development checkout with Desktop dependencies to simulate two players and link failures. The catalog includes aliases and community mappings. Hardware support needs separate verification.

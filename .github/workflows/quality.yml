@@ -95,7 +95,7 @@ jobs:
           python-version: '3.12'
       - name: Core with address and undefined behavior sanitizers
         run: |
-          cmake -S core -B build/check -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Wpedantic"
+          cmake -S core -B build/check -DUCL_DESKTOP_BRIDGE=OFF -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Wpedantic"
           cmake --build build/check --parallel 2
           ctest --test-dir build/check --output-on-failure
 

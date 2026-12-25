@@ -20,6 +20,8 @@ _GROUPS = {
     "Triggers": {"lefttrigger", "righttrigger"},
     "Shoulders": {"leftshoulder", "rightshoulder"},
     "Guide button": {"guide"},
+    "Start and back": {"start", "back"},
+    "Four paddles": _PADDLES,
     "Touchpad button": {"touchpad"},
 }
 FEATURES = (*_GROUPS, "Paddles")
@@ -133,8 +135,21 @@ def references():
                      for line in handle if not line.startswith("#") and line.count("\t") == 3)
 
 
+@lru_cache(maxsize=1)
+def hardware_index():
+    """Keep upstream aliases. Supplement them with unique mapping-only IDs and names."""
+    rows = list(references())
+    seen = {(row.hardware_id, row.name) for row in rows}
+    for mapping in mappings():
+        key = mapping.hardware_id, mapping.name
+        if mapping.hardware_id and key not in seen:
+            rows.append(Reference(mapping.hardware_id, "Community mapping", mapping.name, "gamecontrollerdb.txt"))
+            seen.add(key)
+    return tuple(rows)
+
+
 def devices(query=""):
     term = query.casefold().strip()
-    for row in references():
+    for row in hardware_index():
         if term in f"{row.hardware_id} {row.name} {row.family}".casefold():
             yield row

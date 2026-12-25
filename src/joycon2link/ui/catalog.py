@@ -204,7 +204,7 @@ class Catalog(QWidget):
             self.challenge.setEnabled(False)
             count = self.table.topLevelItemCount()
             if self.filter.currentText() == "Hardware index":
-                self.info.setText(f"{count} SDL hardware references. Search by name, family or ID. "
+                self.info.setText(f"{count} hardware references from SDL and community mappings. Search by name, family or ID. "
                                   "Shared IDs may have multiple entries. Use Detected to test a device.")
                 return
             selected = "\n" + item.data(3, Qt.UserRole) if item else ""
@@ -313,4 +313,3 @@ class Catalog(QWidget):
         page.run.setCurrentText(run)
         page.persist()
         self.owner.tabs.setCurrentWidget(page)
-

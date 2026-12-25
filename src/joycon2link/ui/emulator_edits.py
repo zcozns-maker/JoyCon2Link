@@ -16,7 +16,7 @@ class MappingDialog(QDialog):
         hint = ("Use Manual mode. Choose this emulator's qt-config.ini. The file name alone cannot "
                 "identify the emulator. Joined hands update P1. Split updates both players. "
                 "Motion only keeps your buttons, sticks and controller type."
-                if app in SWITCH else f"Retarget P{player}'s existing bindings. Choose the device index "
+                if app in SWITCH else "Retarget the selected player's existing bindings. Choose the device index "
                 "shown by the emulator. A profile with no controller mapping needs manual setup first.")
         self.info = QLabel("Close the emulator and start with a disposable copy. " + hint +
                            " Each confirmed edit saves a full backup alongside the file. Keep it private.")
@@ -29,6 +29,12 @@ class MappingDialog(QDialog):
         self.path_label.setWordWrap(True)
         self.path_label.setTextFormat(Qt.PlainText)
         layout.addWidget(self.path_label)
+        self.target_player = QComboBox()
+        if app not in SWITCH:
+            for slot in range(1, 5):
+                self.target_player.addItem(f"Player {slot}", slot)
+            self.target_player.setCurrentIndex(player - 1)
+            layout.addWidget(self.target_player)
         self.index = QComboBox()
         self.index.addItem("Choose device index")
         for i in range(4):
@@ -70,7 +76,8 @@ class MappingDialog(QDialog):
                 change = restore(self.app, self.path, name)
             else:
                 index = 0 if self.app in SWITCH else self.index.currentData()
-                change = preview(self.app, self.path, self.player, index, self.hub.cfg,
+                player = self.player if self.app in SWITCH else self.target_player.currentData()
+                change = preview(self.app, self.path, player, index, self.hub.cfg,
                                  self.hub.profile_snapshot(), self.motion.isChecked())
             if change.before == change.after:
                 self.message.setText("Already configured. No changes.")
