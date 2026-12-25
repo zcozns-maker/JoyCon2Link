@@ -97,6 +97,4 @@ def encode_rumble_packet(counter: int, amplitude: int, *, pro: bool = False) -> 
     given, so the sender repeats this every ~12 ms to keep it going.
     """
 
-    frame = pack_subframe(HF_FREQ, amplitude, LF_FREQ, amplitude)
-    head = bytes([0x02 if pro else 0x01, 0x50 | (counter & 0x0F)])
-    return head + frame + bytes(10)
+    return encode_band_packet(counter, amplitude, amplitude, pro=pro)

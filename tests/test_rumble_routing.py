@@ -5,7 +5,9 @@ from __future__ import annotations
 from joycon2link.config import AppConfig
 from joycon2link.hub import RUMBLE_HOLD_S, Hub
 from joycon2link.protocol.ids import Model
-from joycon2link.protocol.rumble import FULL_AMPLITUDE, amplitude_from_byte, level_steps
+from joycon2link.protocol.rumble import (
+    FULL_AMPLITUDE, amplitude_from_byte, encode_rumble_packet, level_steps, unpack_subframe,
+)
 
 LEFT = "aa:bb:cc:dd:ee:02"
 RIGHT = "aa:bb:cc:dd:ee:01"
@@ -76,6 +78,14 @@ def test_silence_stops_the_motor_once() -> None:
     hub.clock = lambda: 100.0 + 2 * RUMBLE_HOLD_S
     _reports(hub, 1.0)
     assert [p for k, p in hub.drain_feedback(LEFT) if k == "rumble"] == []
+
+
+def test_single_level_clamps_both_bands_without_wrapping() -> None:
+    for pro in (False, True):
+        for requested, expected in ((-1, 0), (0, 0), (42, 42), (454, 453), (1024, 453)):
+            packet = encode_rumble_packet(99, requested, pro=pro)
+            assert packet[:2] == bytes([2 if pro else 1, 0x53])
+            assert unpack_subframe(packet[2:])[1::2] == (expected, expected)
 
 
 def test_rumble_level_maps_to_amplitude() -> None:

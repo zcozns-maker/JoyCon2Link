@@ -6,7 +6,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from joycon2link.protocol.report import parse_input_report
-from joycon2link.protocol.rumble import encode_band_packet
+from joycon2link.protocol.rumble import encode_band_packet, encode_rumble_packet
 from joycon2link.protocol.usb_report import Model, SpecificReport
 
 rng = random.Random(1320)
@@ -59,6 +59,11 @@ for i in range(512):
         hi = lo = 0
     packet = encode_band_packet(i, hi, lo, pro=bool(i%2))
     cases.append((f"r {i} {hi} {lo} {i%2}", " ".join(map(str, packet))))
+
+for pro in (0, 1):
+    for amplitude in (-1024, -1, 0, 1, 452, 453, 454, 1023, 1024, 65535):
+        packet = encode_rumble_packet(99, amplitude, pro=bool(pro))
+        cases.append((f"r 99 {amplitude} {amplitude} {pro}", " ".join(map(str, packet))))
 
 result = subprocess.run([sys.argv[1]], check=True, capture_output=True, text=True,
                         input="".join(command+"\n" for command, _ in cases), timeout=30)
