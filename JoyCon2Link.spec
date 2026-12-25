@@ -5,12 +5,13 @@ from PyInstaller.utils.hooks import collect_all
 from pathlib import Path
 
 root = Path(SPECPATH)
-datas = [(str(root / name), ".") for name in ("joycon2link.toml", "LICENSE", "NOTICE")]
+datas = [(str(root / name), ".") for name in ("joycon2link.toml", "LICENSE", "NOTICE", "CREDITS.md")]
 import runpy
 win_icon = root / "build" / "joycon2link.ico"
 runpy.run_path(str(root / "package/build_icon.py"))["build_icon"](root / "src/joycon2link/ui/joycon2link.svg", win_icon)
 for icon in ("tick.svg", "down.svg", "joycon2link.svg"):
     datas.append((str(root / "src/joycon2link/ui" / icon), "joycon2link/ui"))
+datas.append((str(root / "core/CREDITS.md"), "core"))
 datas.append((str(root / "firmware"), "firmware"))
 datas.append((str(root / "patches"), "patches"))
 binaries = []

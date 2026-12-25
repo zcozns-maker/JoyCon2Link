@@ -1,0 +1,17 @@
+# UCL Core credits
+
+Thank you to the [UCL and JoyCon2Link contributors](https://github.com/zcozns-maker/UCL/graphs/contributors) and everyone who documented hardware, reproduced bugs and tested builds. The library carries the project MIT license in LICENSE.
+
+## Protocol references
+
+- [ndeadly and contributors](https://github.com/ndeadly/switch2_controller_research) documented Switch 2 Bluetooth advertisements, GATT services and HID report layouts.
+- [JoeGeC and joycon2android contributors](https://github.com/JoeGeC/joycon2android) documented field offsets, motion measurements, initialization and rumble formats.
+- [TheFrano and joycon2cpp contributors](https://github.com/TheFrano/joycon2cpp) documented alternative stick offsets and motion scaling.
+- [Nadeflore and switch2-controllers contributors](https://github.com/Nadeflore/switch2-controllers) and [SDL contributors](https://github.com/libsdl-org/SDL) are credited in the desktop rumble research behind the Core encoder.
+- [joy2-protocol and libjoy2 contributors](https://docs.rs/joy2-protocol) informed the original protocol research.
+
+## Integration and design
+
+[Qt contributors](https://www.qt.io/) provide the optional Qt Bluetooth API. Hosts link their own Qt installation. Windows wired input uses Microsoft HID and SetupAPI. Linux wired input uses the kernel hidraw interface. [SDL gamepad labels](https://wiki.libsdl.org/SDL3/SDL_GetGamepadButtonLabel) and [InputPlumber](https://shadowblip.github.io/InputPlumber/) informed the position and player APIs. See RESEARCH.md for additional project comparisons.
+
+Thanks to the Eglantine maintainers for feedback on a standalone, UI-independent library and concise maintainer documentation. Protocol references and design feedback do not imply that upstream projects ship, endorse or maintain UCL.

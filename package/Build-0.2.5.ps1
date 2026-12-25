@@ -1,5 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $py="$env:LOCALAPPDATA\Python\pythoncore-3.14-64\python.exe"
+& $py tools/check_credits.py
+if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
 @"
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -10,10 +12,12 @@ with ZipFile(out, 'w', ZIP_DEFLATED, compresslevel=6) as z:
     for p in sorted(root.rglob('*')):
         if p.is_file():
             z.write(p,p.relative_to(root).as_posix())
-    for name in ('README.md', 'LICENSE', 'NOTICE'):
+    for name in ('README.md', 'LICENSE', 'NOTICE', 'CREDITS.md', 'core/CREDITS.md'):
         z.write(name)
 with ZipFile(out) as z:
     assert z.testzip() is None
+    for name in ('LICENSE', 'NOTICE', 'CREDITS.md', 'core/CREDITS.md'):
+        assert z.read(name) == Path(name).read_bytes()
     assert z.read('_internal/patches/Lichii-JoyCon2Link-Direct.patch') == Path('patches/Lichii-JoyCon2Link-Direct.patch').read_bytes()
     assert z.read('_internal/joycon2link.toml') == Path('joycon2link.toml').read_bytes()
     print(f'Verified {len(z.namelist())} files.')

@@ -1,0 +1,27 @@
+# Universal Controller Link credits
+
+UCL grew out of JoyCon2Link. Thank you to the [project contributors](https://github.com/zcozns-maker/UCL/graphs/contributors), maintainers of the tools below, and testers who supplied controller measurements, logs and bug reports. Testers stay anonymous unless they agree to public credit.
+
+## Controller research and integration
+
+See the [UCL Core acknowledgments](https://github.com/zcozns-maker/UCL/blob/dev/native-linux/core/CREDITS.md) for ndeadly, JoeGeC, TheFrano, Nadeflore, SDL, joy2-protocol, libjoy2 and other protocol references. The packaged copy is in core/CREDITS.md.
+
+- [v1993](https://v1993.github.io/cemuhook-protocol/) documented the Cemuhook UDP protocol used for DSU motion.
+- Joy2Win inspired the original press-hold timing, gyro gain setting and report-rate display. Its author's identity has not been verified.
+- [Lichii contributors](https://github.com/zortos293/Lichii) developed the host targeted by the Direct integration patch. The upstream context in that patch belongs to its original authors.
+- Thanks to [Eglantine contributors](https://github.com/Eglantine-Community/Eglantine), the maintainers who provided integration and documentation feedback, and [mrformaggio005 for PR 1320](https://github.com/Eglantine-Community/Eglantine/pull/1320). [mrformaggio005's experimental release](https://github.com/mrformaggio005/Eglantine-BLE-switch-2-controllers-mouse-mode-hd-rumble-2/releases/tag/v1.1.0-sw2-r2) was a comparison point.
+- [RetroArch](https://docs.libretro.com/guides/input-and-controls/), [BetterJoy](https://github.com/Davidobot/BetterJoy), [JoyShockMapper](https://github.com/JibbSmart/JoyShockMapper), [AntiMicroX](https://github.com/AntiMicroX/antimicrox) and the other projects in [our comparison](https://github.com/zcozns-maker/UCL/blob/dev/native-linux/core/RESEARCH.md) informed design and testing. References do not imply endorsement or inclusion of their code.
+
+## Software and hardware dependencies
+
+Components vary by build. Each retains its own terms. Preserve original copyright and license notices alongside this acknowledgment.
+
+- Bluetooth and USB access use [Google Bumble](https://github.com/google/bumble), [Bleak](https://github.com/hbldh/bleak), [BlueZ](https://www.bluez.org/), [libusb](https://libusb.info/), [libusb-package](https://pypi.org/project/libusb-package/), [python-libusb1](https://github.com/vpelletier/python-libusb1), [HIDAPI](https://github.com/libusb/hidapi) and [hidapi Python bindings](https://pypi.org/project/hidapi/).
+- Windows integrations use [PyWinRT](https://github.com/pywinrt/pywinrt), [vgamepad](https://github.com/yannbouteiller/vgamepad) and Nefarius's [ViGEm](https://github.com/nefarius/ViGEmBus) ecosystem.
+- Linux evdev input uses [python-evdev](https://python-evdev.readthedocs.io/) and the Linux kernel input subsystem.
+- The UI and packaging rely on [Python](https://www.python.org/), [Qt for Python and PySide6](https://doc.qt.io/qtforpython-6/), [PyInstaller](https://pyinstaller.org/) and their contributors. [pytest](https://pytest.org/) and [CMake](https://cmake.org/) support testing and builds.
+- Realtek Semiconductor Corporation supplied the firmware redistributed in applicable Windows builds through linux-firmware. See NOTICE and firmware/LICENCE.rtlwifi_firmware.txt.
+
+## Keeping credits current
+
+When contributing code, translations, art, icons, fonts, documentation, patches or research, identify the creator, source, version and changes in the same pull request. Preserve attribution in the affected files and include applicable license texts with distributed copies. For original contributions, use the contributor's preferred public name. Flag uncertain provenance for review before distribution. Never infer permission from attribution alone.

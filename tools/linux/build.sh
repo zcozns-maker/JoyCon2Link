@@ -5,11 +5,15 @@ python -m PyInstaller --noconfirm --clean --onedir --name UCL \
   --collect-data joycon2link.ui --collect-submodules bleak.backends.bluezdbus \
   --collect-all libusb_package --hidden-import hid --hidden-import evdev \
   --hidden-import dbus_fast --paths tools --paths src tools/linux/launch.py
-cp LICENSE NOTICE dist/UCL/
+cp LICENSE NOTICE CREDITS.md dist/UCL/
+mkdir -p dist/UCL/core
+cp core/CREDITS.md dist/UCL/core/
 cmake --install build/native --prefix "$PWD/dist/UCL-SDK"
 cmake -S core/tests/consumer -B build/consumer -DCMAKE_PREFIX_PATH="$PWD/dist/UCL-SDK"
 cmake --build build/consumer
 build/consumer/consumer
+build/consumer/player_consumer
+python tools/check_credits.py --desktop dist/UCL --sdk dist/UCL-SDK
 cp dist/UCL-SDK/bin/ucl_probe dist/UCL/
 tar -C dist -czf dist/UCL-Core-SDK-Linux-x86_64.tar.gz UCL-SDK
 cp tools/linux/README.md dist/UCL/

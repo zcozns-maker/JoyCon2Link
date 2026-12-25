@@ -104,4 +104,6 @@ Before claiming hardware support, test both hands, wake and reconnect, buttons h
 
 ## Credits
 
+See [CREDITS.md](CREDITS.md) for project contributors, protocol researchers and integration references.
+
 MIT licensed. Based on JoyCon2Link's report and rumble codecs. Layout references include [Switch 2 controller research](https://github.com/ndeadly/switch2_controller_research), [joycon2android](https://github.com/JoeGeC/joycon2android) and the [SDL Switch 2 driver](https://github.com/libsdl-org/SDL). Independent project, unaffiliated with Nintendo.

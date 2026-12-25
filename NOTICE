@@ -1,14 +1,15 @@
 JoyCon2Link
 Copyright (c) 2026 JoyCon2Link contributors
 
-The Python program is under the MIT license in the file LICENSE.
-That license is the current choice for a later public release and should be
-confirmed before anything is published. This tree has not been published.
+Universal Controller Link (UCL) continues JoyCon2Link.
+The project's own code is under the MIT license in LICENSE.
+See CREDITS.md and core/CREDITS.md for acknowledgments.
+Third-party software, firmware and patches retain their own terms.
 
 JoyCon2Link is not affiliated with, endorsed by, or supported by Nintendo.
 Product names are used only to identify hardware.
 
-The files
+Where included, the files
 
     firmware/rtl8761bu_fw.bin
     firmware/rtl8761bu_config.bin

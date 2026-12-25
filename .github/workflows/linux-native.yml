@@ -60,6 +60,8 @@ jobs:
       - run: cmake -S core/tests/consumer -B build/consumer -A x64 "-DCMAKE_PREFIX_PATH=$PWD/dist/UCL-SDK"
       - run: cmake --build build/consumer --config Release
       - run: ./build/consumer/Release/consumer.exe
+      - run: ./build/consumer/Release/player_consumer.exe
+      - run: python tools/check_credits.py --sdk dist/UCL-SDK
       - uses: actions/upload-artifact@v4
         with:
           name: UCL-Core-SDK-Windows-x64
@@ -79,7 +81,7 @@ jobs:
       - name: Install Qt Bluetooth and test the optional host
         shell: pwsh
         run: |
-          python -m pip install aqtinstall==3.2.1
+          python -m pip install "aqtinstall>=3.3,<4"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022 -m qtconnectivity -O "$env:RUNNER_TEMP/qt"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
