@@ -15,3 +15,7 @@ Thank you to the [UCL and JoyCon2Link contributors](https://github.com/zcozns-ma
 [Qt contributors](https://www.qt.io/) provide the optional Qt Bluetooth API. Hosts link their own Qt installation. Windows wired input uses Microsoft HID and SetupAPI. Linux wired input uses the kernel hidraw interface. [SDL gamepad labels](https://wiki.libsdl.org/SDL3/SDL_GetGamepadButtonLabel) and [InputPlumber](https://shadowblip.github.io/InputPlumber/) informed the position and player APIs. See RESEARCH.md for additional project comparisons.
 
 Thanks to the Eglantine maintainers for feedback on a standalone, UI-independent library and concise maintainer documentation. Protocol references and design feedback do not imply that upstream projects ship, endorse or maintain UCL.
+
+## Review and testing tools
+
+Thanks to the [LLVM and Clang contributors](https://clang.llvm.org/) for AddressSanitizer and UndefinedBehaviorSanitizer, and [Cppcheck contributors](https://cppcheck.sourceforge.io/) for C++ static analysis. GitHub Actions hosts the checks. CodeRabbit and GitHub CodeQL provide repository review tooling.

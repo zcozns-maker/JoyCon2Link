@@ -161,7 +161,7 @@ class DevicesPage(QWidget):
             label = line(f"{name}   •   {kind}\n{state}")
             label.setToolTip(address)
             row.addWidget(label, 1)
-            def add(text, action):
+            def add(text, action, row=row):
                 b = QPushButton(text)
                 b.clicked.connect(lambda _checked=False, fn=action: fn())
                 row.addWidget(b)

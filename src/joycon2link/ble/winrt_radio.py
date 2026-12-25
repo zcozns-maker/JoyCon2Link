@@ -17,7 +17,8 @@ from contextlib import ExitStack
 import time
 import sys
 
-from joycon2link.protocol.ids import NINTENDO_COMPANY_ID
+from joycon2link.protocol.ids import NINTENDO_COMPANY_ID, vibration_uuid
+from joycon2link.protocol.rumble import amplitude_from_byte, encode_band_packet, encode_rumble_packet, rumble_steps
 
 import logging
 
@@ -98,8 +99,6 @@ async def run_winrt_radio(cfg, hub, stop) -> None:
     from joycon2link.protocol.ids import Model
     from joycon2link.protocol.advertise import parse_manufacturer
     from joycon2link.protocol.commands import assert_no_pairing_write, session_writes
-    from joycon2link.protocol.ids import vibration_uuid
-    from joycon2link.protocol.rumble import amplitude_from_byte, encode_band_packet, encode_rumble_packet, rumble_steps
     from joycon2link.protocol.ids import CHAR_COMMAND, CHAR_INPUT, INPUT_SERVICE
 
     hub.note(

@@ -1,0 +1,16 @@
+language: en-US
+reviews:
+  profile: assertive
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - "^main$"
+      - "^dev/native-linux$"
+  path_instructions:
+    - path: "core/**"
+      instructions: "Review C++17 portability, bounds, callback lifetime, stale reports, per-hand state, retry timing and SDK compatibility. Check protocol changes against the desktop implementation. Call out any hardware claims based only on simulated tests."
+    - path: "src/joycon2link/**"
+      instructions: "Check Windows and Linux behavior, thread safety, held buttons on disconnect, duplicate input, motion axes, feedback cancellation, privacy of logs and parity with UCL Core."
+    - path: "**/*"
+      instructions: "Flag missing regression tests and missing attribution for third-party code, documentation, art or research. Preserve upstream credits."

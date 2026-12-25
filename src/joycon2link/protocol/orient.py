@@ -37,10 +37,11 @@ def _norm(vector: Vec3) -> Vec3:
 
 
 def _mul(left: Mat3, right: Mat3) -> Mat3:
-    rows = []
-    for row in left:
-        rows.append(tuple(_dot(row, (right[0][col], right[1][col], right[2][col])) for col in range(3)))
-    return (rows[0], rows[1], rows[2])
+    def multiply(row: Vec3) -> Vec3:
+        a, b, c = (_dot(row, (right[0][i], right[1][i], right[2][i])) for i in range(3))
+        return a, b, c
+
+    return multiply(left[0]), multiply(left[1]), multiply(left[2])
 
 
 def rotation_from_to(src: Vec3, dst: Vec3) -> Mat3:

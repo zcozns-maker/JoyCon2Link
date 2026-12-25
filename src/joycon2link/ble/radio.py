@@ -715,7 +715,7 @@ async def run_radio(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
                                 )
                             dialing.add(guard_key(address))
                             try:
-                                connection = await dial_shielded(device, lambda: device.connect_le(
+                                connection = await dial_shielded(device, lambda interval=interval, timeout=timeout: device.connect_le(
                                     peer,
                                     connection_parameters_preferences={HCI_LE_1M_PHY: preferences(interval)},
                                     own_address_type=OwnAddressType.PUBLIC,

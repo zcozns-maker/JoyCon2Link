@@ -109,7 +109,7 @@ def test_tilt_persists_through_automatic_mouse_switch(monkeypatch):
     hub.attach("right", Model.RIGHT, interval_ms=7.5, latency=0, supervision_ms=None,
                dle_tx_octets=None, mtu=None)
     for i, active in enumerate((False, True, True, True, False)):
-        monkeypatch.setattr(hub.direct, "requested", lambda side: active and side == 1)
+        monkeypatch.setattr(hub.direct, "requested", lambda side, active=active: active and side == 1)
         sign = (-1)**i
         sock.reset_mock()
         hub.on_report("right", _report(0, accel=(sign*2048, 0, 3547),

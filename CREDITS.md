@@ -31,3 +31,7 @@ When contributing code, translations, art, icons, fonts, documentation, patches 
 Desktop builds include a third_party/INDEX.txt inventory (inside _internal on Windows). It lists the build environment's direct and transitive dependencies with versions, project links and the license files found in their wheel metadata. Check entries marked REVIEW before publishing. Native binaries and artwork also need manual review.
 
 Supplemental texts come from [Qt Base 6.8.3](https://github.com/qt/qtbase/tree/v6.8.3/LICENSES), [Chris Liechti's pySerial 3.5](https://github.com/pyserial/pyserial/blob/v3.5/LICENSE.txt) and [CPython](https://github.com/python/cpython). Keep the license matching the packaged interpreter. The inventory does not grant rights or replace the original notices.
+
+## Review and testing tools
+
+[GitHub Actions](https://github.com/features/actions), [CodeQL](https://codeql.github.com/), [Dependabot](https://github.com/dependabot), [CodeRabbit](https://www.coderabbit.ai/), [Ruff](https://github.com/astral-sh/ruff), [mypy](https://github.com/python/mypy), [Hypothesis](https://github.com/HypothesisWorks/hypothesis), [pytest-cov](https://github.com/pytest-dev/pytest-cov), [coverage.py](https://coverage.readthedocs.io/), [pytest-timeout](https://github.com/pytest-dev/pytest-timeout) and [actionlint](https://github.com/rhysd/actionlint) support review and automated testing. See core/CREDITS.md for native testing tools.

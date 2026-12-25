@@ -116,11 +116,13 @@ def convert_motion(
     sideways_quarter: int = 0,
 ) -> MotionSample:
     config = config or MotionConfig()
-    accel_g = tuple(v / config.accel_lsb_per_g for v in accel_raw)
-    gyro_dps = tuple(
+    ax, ay, az = (v / config.accel_lsb_per_g for v in accel_raw)
+    gx, gy, gz = (
         v * config.gyro_dps_per_lsb * config.gyro_gain - gyro_bias_dps[i]
         for i, v in enumerate(gyro_raw)
     )
+    accel_g = (ax, ay, az)
+    gyro_dps = (gx, gy, gz)
     # Bias is in the body frame, before the grip rotation inside convert_scaled.
     return convert_scaled(
         accel_g, gyro_dps, config, sideways_quarter=sideways_quarter
