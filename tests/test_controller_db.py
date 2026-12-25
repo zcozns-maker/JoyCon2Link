@@ -60,6 +60,9 @@ def test_steam_managed_pad_is_never_mirrored(monkeypatch):
     api.IsJoystickVirtual.return_value = False
     api.GetGamepadPathForID.return_value = b"demo"
     api.GetGamepadNameForID.return_value = b"gamepad"
+    api.GetGamepadVendorForID.return_value = 0x1234
+    api.GetGamepadProductForID.return_value = 0x4321
+    api.GetGamepadSerial.return_value = b"demo-serial"
     api.GetGamepadSteamHandle.return_value = 1 << 42
     reader.scan()
     assert not reader.pads
