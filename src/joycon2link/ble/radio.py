@@ -42,22 +42,43 @@ from joycon2link.protocol.commands import (
     session_writes,
 )
 from joycon2link.protocol.ids import DESC_REPORT_RATE, CHAR_COMMAND, CHAR_INPUT, Model, vibration_uuid
-from joycon2link.protocol.rumble import (
-    FULL_AMPLITUDE,
-    amplitude_from_byte,
-    encode_band_packet,
-    encode_rumble_packet,
-    rumble_steps,
-)
-
-# SDL refreshes HD rumble every 12 ms and stops after a beat without a new level.
-RUMBLE_INTERVAL_S = 0.012
-RUMBLE_REFRESH_S = 0.25
-# A long Lichii Direct rumble yields to queued LED writes this often.
-DIRECT_RUMBLE_CHUNK_S = 0.4
+from joycon2link.protocol.rumble import FULL_AMPLITUDE
+from joycon2link.ble.vibration import BleRumble, REFRESH_S
 from joycon2link.input.reconnect import SilenceWatch, classify_connect_error
 
 log = logging.getLogger(__name__)
+
+
+async def pump_dedicated_feedback(hub, address, command_char, motor, wake):
+    """Process LED and motor commands in order, waking immediately for a stop."""
+    try:
+        while True:
+            wake.clear()
+            refreshed = False
+            for kind, payload in hub.drain_feedback(address):
+                try:
+                    if kind == "rumble" and motor is not None and not motor.direct:
+                        await motor.refresh(payload)
+                        refreshed = True
+                    elif kind in ("grip_enable", "led"):
+                        data = enable_grip_buttons() if kind == "grip_enable" else player_leds(int(payload))
+                        assert_no_pairing_write(data)
+                        await asyncio.wait_for(command_char.write_value(data, with_response=False), 3.)
+                except Exception as exc:
+                    hub.note(f"feedback failed: {exc}")
+            if motor is not None and motor.active:
+                if not refreshed:
+                    await motor.refresh()
+                try:
+                    async with asyncio.timeout(REFRESH_S):
+                        await wake.wait()
+                except asyncio.TimeoutError:
+                    pass
+            else:
+                await wake.wait()
+    finally:
+        if motor is not None:
+            await motor.close()
 
 
 def enumerate_usb() -> list[UsbDev]:
@@ -526,9 +547,14 @@ async def run_radio(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
         scan_lock = asyncio.Lock()
         spacing = WakeSpacing()
         retries = WakeRetries()
-        feedback_event = asyncio.Event()
+        feedback_events = set()
         loop = asyncio.get_running_loop()
-        hub.on_feedback_wake = lambda: loop.call_soon_threadsafe(feedback_event.set)
+
+        def wake_feedback():
+            for event in feedback_events:
+                event.set()
+
+        hub.on_feedback_wake = lambda: loop.call_soon_threadsafe(wake_feedback)
 
         async def ensure_scan() -> None:
             if not device.scanning:
@@ -977,6 +1003,8 @@ async def run_radio(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
             attached = False
             reason = "closed"
             feedback_task: asyncio.Task | None = None
+            feedback_event = asyncio.Event()
+            motor = None
             claim_task = silence_task = stop_wait = None
             accepting = True
             watch = SilenceWatch(
@@ -1081,16 +1109,19 @@ async def run_radio(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
                         )
                     except Exception as exc:
                         hub.note(f"Charging grip button setup failed (non-fatal): {exc}")
-                if vib_char is not None and cfg.connect_rumble:
-                    try:
-                        await asyncio.wait_for(
-                            vib_char.write_value(
-                                encode_rumble_packet(0, FULL_AMPLITUDE // 3), with_response=False
-                            ),
-                            3.0,
-                        )
-                    except Exception as exc:
-                        hub.note(f"vibration characteristic write failed: {exc}")
+                if vib_char is not None:
+                    async def write_motor(packet):
+                        await asyncio.wait_for(vib_char.write_value(packet, with_response=False), 3.)
+
+                    motor = BleRumble(model, write_motor, lambda: not disconnected.done(),
+                                      lambda: hub.direct_rumble_frame(address))
+                    if cfg.connect_rumble:
+                        try:
+                            await motor.send(FULL_AMPLITUDE // 3, FULL_AMPLITUDE // 3)
+                            await asyncio.sleep(REFRESH_S)
+                            await motor.close()
+                        except Exception as exc:
+                            hub.note(f"vibration characteristic write failed: {exc}")
                 if not first_report.done():
                     try:
                         await asyncio.wait_for(asyncio.shield(first_report), 3.0)
@@ -1098,31 +1129,10 @@ async def run_radio(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
                         raise TimeoutError("no usable input after setup, retrying this hand") from None
                 hub.note(f"{model.label} reporting")
 
-                async def pump_feedback() -> None:
-                    while True:
-                        feedback_event.clear()
-                        while True:
-                            batch = hub.drain_feedback(address)
-                            if not batch:
-                                break
-                            for kind, payload in batch:
-                                try:
-                                    if kind == "rumble" and vib_char is not None:
-                                        await _play_rumble(vib_char, payload, address)
-                                    elif kind == "grip_enable":
-                                        await asyncio.wait_for(
-                                            command_char.write_value(enable_grip_buttons(), with_response=False),
-                                            3.0,
-                                        )
-                                    elif kind == "led" and command_char is not None:
-                                        led = player_leds(int(payload))  # type: ignore[arg-type]
-                                        assert_no_pairing_write(led)
-                                        await command_char.write_value(led, with_response=False)
-                                except Exception as exc:
-                                    hub.note(f"feedback failed: {exc}")
-                        await feedback_event.wait()
-
-                feedback_task = asyncio.create_task(pump_feedback())
+                feedback_events.add(feedback_event)
+                feedback_task = asyncio.create_task(
+                    pump_dedicated_feedback(hub, address, command_char, motor, feedback_event)
+                )
                 silent = asyncio.get_running_loop().create_future()
 
                 async def watch_silence() -> None:
@@ -1143,6 +1153,9 @@ async def run_radio(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
                 )
                 stop_wait.cancel()
                 silence_task.cancel()
+                feedback_task.cancel()
+                await asyncio.gather(feedback_task, return_exceptions=True)
+                feedback_task = None
                 if disconnected in done:
                     reason = f"link lost ({disconnected.result()})"
                 elif silent in done:
@@ -1164,50 +1177,13 @@ async def run_radio(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
                 for child in (feedback_task, claim_task, silence_task, stop_wait):
                     if child is not None:
                         child.cancel()
+                feedback_events.discard(feedback_event)
+                if feedback_task is not None:
+                    await asyncio.gather(feedback_task, return_exceptions=True)
+                if motor is not None and motor.needs_stop:
+                    await motor.close()
                 if attached:
                     hub.detach(address, reason)
-
-        async def _play_rumble(vib_char, kind, address: str | None = None) -> None:
-            counter = 0
-            start = asyncio.get_running_loop().time()
-            if kind == "direct":
-                # Lichii Direct rumble: follow the hub's live per-hand level every
-                # refresh, and stop as soon as it is zero or its time-to-live ran out.
-                while address is not None:
-                    frame = hub.direct_rumble_frame(address)
-                    counter = (counter + 1) & 0x0F
-                    if frame is None:
-                        await vib_char.write_value(encode_band_packet(counter, 0, 0), with_response=False)
-                        return
-                    await vib_char.write_value(encode_band_packet(counter, *frame), with_response=False)
-                    if asyncio.get_running_loop().time() - start > DIRECT_RUMBLE_CHUNK_S:
-                        hub.continue_direct_rumble(address)
-                        return
-                    await asyncio.sleep(RUMBLE_INTERVAL_S)
-                return
-            if isinstance(kind, (int, float)):
-                # A level must be refreshed: one packet is a sub-10 ms pulse and
-                # the actuator falls silent straight after it. SDL re-sends every
-                # 12 ms for as long as the amplitude is non-zero.
-                amplitude = amplitude_from_byte(int(kind))
-                until = start + RUMBLE_REFRESH_S
-                while amplitude and asyncio.get_running_loop().time() < until:
-                    counter = (counter + 1) & 0x0F
-                    await vib_char.write_value(
-                        encode_rumble_packet(counter, amplitude), with_response=False
-                    )
-                    await asyncio.sleep(RUMBLE_INTERVAL_S)
-                return
-            steps = rumble_steps(str(kind))
-            for at, amplitude in steps:
-                delay = at - (asyncio.get_running_loop().time() - start)
-                if delay > 0:
-                    await asyncio.sleep(delay)
-                counter = (counter + 1) & 0x0F
-                await vib_char.write_value(
-                    encode_rumble_packet(counter, amplitude),
-                    with_response=False,
-                )
 
         async def _tune(connection, rates) -> None:
             last_error: Exception | None = None

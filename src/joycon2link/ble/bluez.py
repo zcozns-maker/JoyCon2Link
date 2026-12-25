@@ -7,7 +7,7 @@ from joycon2link.protocol.commands import (assert_no_pairing_write, enable_grip_
                                            player_leds, session_writes)
 from joycon2link.protocol.ids import (CHAR_INPUT, CHAR_COMMAND, Model, NINTENDO_COMPANY_ID,
                                      vibration_uuid)
-from joycon2link.protocol.rumble import encode_band_packet, level_steps, rumble_steps
+from joycon2link.ble.vibration import BleRumble, REFRESH_S
 
 log = logging.getLogger(__name__)
 
@@ -44,59 +44,8 @@ async def session(client, model, cfg, hub, stop):
         await asyncio.wait_for(client.write_gatt_char(char, data, response=False), 3)
 
     vib = vibration_uuid(model)
-    counter = 0
-    needs_stop = False
-    direct = False
-    steps = []
-    started = 0.
-    amplitude = 0
-
-    async def vibrate(high, low):
-        nonlocal counter, needs_stop
-        counter = (counter + 1) & 15
-        packet = encode_band_packet(counter, high, low, pro=model is Model.PRO)
-        # A cancelled or failed write may still have reached the motor.
-        active = bool(high or low)
-        needs_stop = needs_stop or active
-        await send(vib, packet)
-        needs_stop = active
-
-    async def stop_vibration():
-        try:
-            if needs_stop and client.is_connected:
-                await asyncio.wait_for(vibrate(0, 0), .2)
-        except Exception as exc:
-            log.warning("BlueZ vibration stop failed: %s", exc)
-
-    async def refresh(value=None):
-        # One GATT writer per hand. Keep polling the link and draining LEDs
-        # while the current rumble is playing, including long Direct effects.
-        nonlocal direct, steps, started, amplitude
-        try:
-            now = loop.time()
-            if value == "direct":
-                direct = True
-                steps = []
-            elif value is not None:
-                started = now
-                if isinstance(value, str):
-                    steps = rumble_steps(value)
-                else:
-                    steps = level_steps(int(value), hold_s=.25) if value else [(0., 0)]
-            if direct:
-                frame = hub.direct_rumble_frame(address)
-                direct = frame is not None
-                await vibrate(*(frame or (0, 0)))
-            elif steps:
-                while steps and now - started >= steps[0][0]:
-                    _, amplitude = steps.pop(0)
-                if amplitude or needs_stop or value is not None:
-                    await vibrate(amplitude, amplitude)
-        except Exception as exc:
-            direct = False
-            steps = []
-            log.info("Optional BlueZ rumble unavailable: %s", exc)
-            await stop_vibration()
+    motor = BleRumble(model, lambda packet: send(vib, packet), lambda: client.is_connected,
+                      lambda: hub.direct_rumble_frame(address))
 
     hub.attach(address, model, interval_ms=None, latency=None, supervision_ms=None,
                dle_tx_octets=None, mtu=client.mtu_size, source="bluez")
@@ -129,18 +78,18 @@ async def session(client, model, cfg, hub, stop):
                     elif kind == "grip_enable":
                         await send(CHAR_COMMAND, enable_grip_buttons())
                     # Direct owns this hand until its hub frame expires.
-                    elif kind == "rumble" and not direct and client.services.get_characteristic(vib):
-                        await refresh(value)
+                    elif kind == "rumble" and not motor.direct and client.services.get_characteristic(vib):
+                        await motor.refresh(value)
                         refreshed = True
                 except Exception as exc:
                     log.info("Optional BlueZ feedback unavailable: %s", exc)
-            if not refreshed and (direct or steps) and client.is_connected and not stop.is_set():
-                await refresh()
-            await asyncio.sleep(.012 if direct or steps else .02)
+            if not refreshed and motor.active and client.is_connected and not stop.is_set():
+                await motor.refresh()
+            await asyncio.sleep(REFRESH_S if motor.active else .02)
     finally:
         accepting = False
         try:
-            await stop_vibration()
+            await motor.close()
         finally:
             hub.detach(address, "BlueZ session ended")
 
