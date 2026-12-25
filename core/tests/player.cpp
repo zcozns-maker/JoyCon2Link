@@ -37,5 +37,32 @@ int main() {
     table.release(3);
     CHECK(table.reserve(2, 1, Part::Right));
     CHECK(!table.sample(1, Part::Right));
+    // A virtual mirror and a physical pad compete for the same host key.
+    CHECK(!table.claim(0) && !table.claim(99));
+    auto usb = table.claim(2);
+    auto other = table.claim(1);
+    CHECK(usb && other && !table.claim(2));
+    CHECK(!table.submit({2, 0}, r, t));
+    CHECK(!table.update(2, r, t));
+    CHECK(table.submit(*usb, r, t));
+    CHECK(table.submit(*other, r, t + 10ms));
+    table.expire(t + 250ms);
+    CHECK(!table.sample(1, Part::Right) && !table.claim(2));
+    CHECK(table.close(*usb) && !table.close(*usb));
+    CHECK(!table.update(2, r, t + 251ms));
+    auto ble = table.claim(2);
+    CHECK(ble && table.submit(*ble, {}, t + 252ms));
+    CHECK(!table.submit(*usb, r, t + 253ms) && !table.close(*usb));
+    auto neutral = table.sample(1, Part::Right);
+    CHECK(neutral && !neutral->buttons);
+    CHECK(table.sample(0, Part::Left)->pressed(Button::A));
+    table.disconnect(2);
+    CHECK(!table.submit(*ble, r, t + 254ms));
+    table.release(2);
+    CHECK(table.reserve(2, 1, Part::Full));
+    auto rebound = table.claim(2);
+    CHECK(rebound && !table.close(*ble));
+    CHECK(table.submit(*rebound, r, t + 255ms));
+    CHECK(table.close(*rebound) && !table.sample(1, Part::Full));
     return 0;
 }

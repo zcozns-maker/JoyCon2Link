@@ -30,13 +30,17 @@ template<std::size_t Players = 4>
 class PlayersTable {
 public:
     using Key = std::uint64_t;
+    struct Route { Key key; std::uint64_t generation; };
     using Time = std::chrono::steady_clock::time_point;
 private:
     struct Entry {
         Key key{};
         InputState state{};
+        std::uint64_t owner{};
+        bool routed{};
     };
     std::array<std::array<Entry,3>, Players> assignments{};
+    std::uint64_t next_generation = 1;
     Entry* find(Key key) noexcept {
         if (key)
             for (auto& player : assignments)
@@ -59,12 +63,38 @@ public:
     }
     bool update(Key key, const Report& report, Time now) noexcept {
         auto* e = find(key);
-        if (!e) return false;
+        if (!e || e->routed) return false;
         e->state.update(report, now);
         return true;
     }
+    // The host maps all aliases of one physical hand to one key. Only the
+    // selected input path receives this token. Keep it with that connection.
+    std::optional<Route> claim(Key key) noexcept {
+        auto* e = find(key);
+        if (!e || e->owner || !next_generation) return std::nullopt;
+        e->state.disconnect();
+        e->routed = true;
+        e->owner = next_generation++;
+        return Route{key, e->owner};
+    }
+    bool submit(Route route, const Report& report, Time now) noexcept {
+        auto* e = find(route.key);
+        if (!e || !route.generation || e->owner != route.generation) return false;
+        e->state.update(report, now);
+        return true;
+    }
+    bool close(Route route) noexcept {
+        auto* e = find(route.key);
+        if (!e || !route.generation || e->owner != route.generation) return false;
+        e->state.disconnect();
+        e->owner = 0;
+        return true;
+    }
     void disconnect(Key key) noexcept {
-        if (auto* e = find(key)) e->state.disconnect();
+        if (auto* e = find(key)) {
+            e->owner = 0;
+            e->state.disconnect();
+        }
     }
     void release(Key key) noexcept {
         if (auto* e = find(key)) *e = Entry{};

@@ -19,3 +19,5 @@ Thanks to the Eglantine maintainers for feedback on a standalone, UI-independent
 ## Review and testing tools
 
 Thanks to the [LLVM and Clang contributors](https://clang.llvm.org/) for AddressSanitizer and UndefinedBehaviorSanitizer, and [Cppcheck contributors](https://cppcheck.sourceforge.io/) for C++ static analysis. GitHub Actions hosts the checks. CodeRabbit and GitHub CodeQL provide repository review tooling.
+
+[Nefarius and HidHide contributors](https://docs.nefarius.at/projects/HidHide/) provide the optional Windows device filtering used by Desktop. Core's per-source routing is an independent in-process implementation. It includes no HidHide driver code.

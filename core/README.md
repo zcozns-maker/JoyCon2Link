@@ -2,7 +2,25 @@
 
 A header-only C++17 library for emulator authors who already receive Switch 2 controller reports. It runs in your process without the UCL desktop app, Python, a socket or a background service. It has no third-party runtime dependencies.
 
-**What you supply** — device discovery, pairing, USB or BLE transport, controller initialization, reconnects, calibration, player assignments and motor scheduling. Keep your existing presets. If your emulator already decodes the same reports, choose one decoder per device to avoid duplicate input.
+The host chooses which devices and input paths to use, handles OS permissions, calibration, player bindings and motor scheduling. Optional USB and Qt Bluetooth readers are described below.
+
+## Preventing duplicate input in an emulator
+
+If the host can see a physical device and a virtual copy, assign both the same stable key. Never group by model alone. Reserve one slot per physical hand, then claim the preferred source before subscribing. The example assumes the host already reserved key 12.
+
+```cpp
+auto source = players.claim(12);
+if (source) {
+    // Save this token in this connection's callbacks.
+    players.submit(*source, report, std::chrono::steady_clock::now());
+    // On link loss or handoff, close before claiming another source.
+    players.close(*source);
+}
+```
+
+A competing claim fails. Forward only accepted input. Poll `expire` every tick. Silence releases held buttons but retains the current source until the host closes it. Delayed submissions and close events using the old token are rejected after a new claim. Tokens belong to one table on one thread. After the first claim, untagged updates are rejected until the reservation is released. Use `disconnect(key)` only for a host-forced reset.
+
+This works inside a cooperating host. It does not identify aliases automatically, install drivers or change which devices Steam or another game can see. Desktop can use the separate [HidHide project by Nefarius](https://docs.nefarius.at/projects/HidHide/) for Windows-wide device visibility rules.
 
 ## Experimental Bluetooth input
 
