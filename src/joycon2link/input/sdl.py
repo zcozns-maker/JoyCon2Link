@@ -214,6 +214,10 @@ class SDLReader:
             remember_pad(self.hub, key, pad_label(name, vid, pid))
         self.hub.sdl_status = f"SDL3 ready • {len(self.pads)} additional pads. Raw HID and Xbox stay on their own paths."
 
+    def _can_poll(self, ident, pad, key, path):
+        return (key not in self.hub.cfg.ignored_devices and self.api.GamepadConnected(pad)
+                and not self._steam_owned(ident, pad, path))
+
     def pump(self):
         if not self.api:
             self.open()
@@ -225,8 +229,7 @@ class SDLReader:
             self.next_scan = now + 1.
             self.scan()
         for i, (pad, key, vid, pid, path, name, imu) in list(self.pads.items()):
-            if (key in self.hub.cfg.ignored_devices or not api.GamepadConnected(pad)
-                    or self._steam_owned(i, pad, path)):
+            if not self._can_poll(i, pad, key, path):
                 self.drop(i)
                 continue
             bits, left, right, triggers = decode(
@@ -239,7 +242,7 @@ class SDLReader:
                     sample = motion_sample(a, g)
             # Ownership can change while polling axes and sensors. Discard
             # the partial frame before it reaches any output or tap queue.
-            if not api.GamepadConnected(pad) or self._steam_owned(i, pad, path):
+            if not self._can_poll(i, pad, key, path):
                 self.drop(i)
                 continue
             self.hub.on_hid_sample(key, model=Model.PRO, kind="generic", buttons=bits,
@@ -248,7 +251,7 @@ class SDLReader:
                 motion_available=sample is not None)
             feedback = self.hub.drain_feedback(key)
             for kind, value in feedback:
-                if self._steam_owned(i, pad, path):
+                if not self._can_poll(i, pad, key, path):
                     self.drop(i)
                     break
                 if kind == "rumble" and isinstance(value, int):

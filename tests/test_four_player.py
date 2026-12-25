@@ -85,3 +85,24 @@ def test_fast_reconnect_drops_old_press_and_feedback_only_for_that_pad():
         assert [h.addresses_for_slot(i) for i in range(4)] == [[key] for key in KEYS]
         assert not any(k == "rumble" for k, _ in h.drain_feedback(lost))
         assert ("rumble", 99) in h.drain_feedback(other)
+
+
+def test_motion_dropout_preserves_other_three_players_and_live_buttons():
+    h = setup_hub()
+    assert h.viewer_frame(FOURTH)["motion"] is not None
+    h.on_hid_sample(FOURTH, model=Model.PRO, kind="generic", buttons=4,
+                    left=(.5, 0.), right=(0., 0.), motion=None,
+                    motion_available=False, battery_mv=None, host_time=100.01)
+    frame = h.viewer_frame(FOURTH)
+    assert frame["motion"] is None
+    assert frame["physical_buttons"] == 4 and frame["left_stick"] == (.5, 0.)
+    live = h.controllers[FOURTH]
+    assert live.raw_gyro_dps is None and live.wire_accel is None
+    assert live.dsu_slot is None
+    assert [h.addresses_for_slot(i) for i in range(3)] == [[k] for k in KEYS[:3]]
+    assert h.viewer_frame(THIRD)["motion"] is not None
+    h.on_hid_sample(FOURTH, model=Model.PRO, kind="generic", buttons=0,
+                    left=(0., 0.), right=(0., 0.), battery_mv=None, host_time=100.02,
+                    motion_available=True, motion=MotionSample((0., 0., 1.), 20., 0., 0.))
+    assert h.viewer_frame(FOURTH)["motion"]["pitch"] == 20.
+    assert [h.addresses_for_slot(i) for i in range(4)] == [[k] for k in KEYS]

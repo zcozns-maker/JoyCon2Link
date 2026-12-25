@@ -119,7 +119,7 @@ def _clamp(value, limit: float = 1.0) -> float:
         number = float(value)
     except (TypeError, ValueError):
         return 0.0
-    return max(-limit, min(limit, number))
+    return max(-limit, min(limit, number)) if math.isfinite(number) else 0.0
 
 
 def qmul(left: Quat, right: Quat) -> Quat:
@@ -168,7 +168,9 @@ def step_attitude(
     """
 
     dt = max(0.0, min(0.05, float(dt)))
-    pitch, yaw, roll = gyro_dps or (0.0, 0.0, 0.0)
+    if gyro_dps is None or not all(map(math.isfinite, gyro_dps)):
+        gyro_dps = (0.0, 0.0, 0.0)
+    pitch, yaw, roll = gyro_dps
     omega = qnorm((
         1.0,
         math.radians(pitch) * dt * 0.5,
@@ -179,7 +181,7 @@ def step_attitude(
     if accel_g is None or accel_blend <= 0.0:
         return fused
     magnitude = math.sqrt(accel_g[0] ** 2 + accel_g[1] ** 2 + accel_g[2] ** 2)
-    if magnitude < 0.5 or magnitude > 1.5:
+    if not 0.5 <= magnitude <= 1.5:
         return fused
     measured = (accel_g[0] / magnitude, accel_g[1] / magnitude, accel_g[2] / magnitude)
     predicted = rotate_vec(fused, (0.0, -1.0, 0.0))
@@ -206,7 +208,9 @@ def _vec_quat(src: Vec3, dst: Vec3) -> Quat:
         src[0] * dst[1] - src[1] * dst[0],
     )
     dot = max(-1.0, min(1.0, src[0] * dst[0] + src[1] * dst[1] + src[2] * dst[2]))
-    quat = qnorm((1.0 + dot, cross[0], cross[1], cross[2]))
-    if quat[0] < 1e-6 and abs(dot + 1.0) < 1e-4:
-        return (0.0, 1.0, 0.0, 0.0)
-    return quat
+    # Opposite vectors have a zero cross product. Pick a perpendicular
+    # axis before normalization would turn the zero quaternion into identity.
+    if dot < 0.0 and math.hypot(*cross) < 1e-8:
+        x, y, z = src
+        return qnorm((0., -y, x, 0.) if abs(x) > abs(z) else (0., 0., -z, y))
+    return qnorm((1.0 + dot, *cross))

@@ -1902,6 +1902,12 @@ class Hub:
                     else:
                         self.direct.send(side, live.last_buttons, live.last_right if side else live.last_left,
                                          physical_motion=motion if motion_available is not False else None)
+            # A reader can lose its IMU while buttons keep the frame fresh.
+            # Unknown availability still permits interleaved sensor reports.
+            if motion_available is False:
+                live.last_motion = live.wheel_motion = None
+                live.raw_gyro_dps = live.wire_accel = None
+                motion = None
             if motion_available is not None:
                 live.motion_available = motion_available
             live.timing.push(time.perf_counter() if host_time is None else host_time, live.report_count)

@@ -44,6 +44,17 @@ def add(kind, raw):
     cases.append((command, " ".join(map(str, values))))
 
 
+# Exercise each wire bit alone, including reserved buttons, packed stick
+# boundaries and every signed sensor bit. Keep the two grip counters live.
+for size, prefix in ((63, None), (8, 7), (8, 8)):
+    for bit in range(size * 8):
+        raw = (1 << bit).to_bytes(size, "little")
+        if prefix is None:
+            add("c", raw)
+            add("u", b"\x05" + raw)
+        else:
+            add("u", bytes([prefix]) + raw)
+
 for n in range(1, 81):
     add("c", rng.randbytes(n))
     for prefix in (5, 7, 8, 9):

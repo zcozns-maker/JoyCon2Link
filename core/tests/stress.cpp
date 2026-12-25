@@ -11,35 +11,43 @@ int main() {
     using namespace std::chrono_literals;
     // Four concurrent players. BLE, wired common, mapped and a changing route.
     PlayersTable<4> mixed;
-    UsbDecoder wired;
+    ble::Session radio;
+    usb::Stream wired(usb::Hand::left);
     usb::Stream grip(usb::Hand::right);
     for (int i = 0; i < 4; ++i)
         CHECK(mixed.reserve(101+i, i, Part::Full));
     auto fourth = mixed.claim(104);
     for (int i = 0; i < 10000; ++i) {
-        auto tick = PlayersTable<4>::Time{} + i * 300ms;
+        auto tick = PlayersTable<4>::Time{} + 500ms + i * 300ms;
+        if (i == 0) {
+            radio.begin(tick-500ms);
+            CHECK(radio.tick(tick-500ms) == ble::Action::Connect);
+            CHECK(radio.selected(tick-500ms));
+            CHECK(radio.tick(tick) == ble::Action::Activate);
+        }
         std::array<Byte, 64> payload{};
         payload[0] = 5;
         payload[1] = static_cast<Byte>(i);
         payload[5] = 1;
         payload[32] = 0xb2;
         payload[33] = 0x0c; // 3250 mV
-        auto ble = decode_common(payload.data()+1, payload.size()-1);
+        CHECK(radio.receive(payload.data()+1, payload.size()-1, tick));
+        const auto& wireless = radio.sample();
         payload[5] = 2;
-        auto usb = wired.decode(payload.data(), payload.size());
-        CHECK(ble && usb && ble->power && ble->power->millivolts == 3250);
+        CHECK(wired.accept(payload.data(), payload.size(), tick+1ms) == usb::Event::input);
+        CHECK(wireless && wired.sample() && wireless->power && wireless->power->millivolts == 3250);
         Report mapped{};
         mapped.buttons = 4;
         mapped.mapped = MappedAxes{};
         mapped.mapped->zr = 0.75f;
         CHECK(fourth && !mixed.claim(104));
-        CHECK(mixed.update(101, *ble, tick));
-        CHECK(mixed.update(102, *usb, tick+1ms));
+        CHECK(mixed.update(101, *wireless, tick));
+        CHECK(mixed.update(102, *wired.sample(), tick+1ms));
         CHECK(mixed.update(103, mapped, tick+1ms));
         auto old_route = *fourth;
         // Alternate BLE and actual per-hand USB decoding. A truncated
         // transfer must not advance the grip counter or replace the route.
-        Report next = *ble;
+        Report next = *wireless;
         next.buttons = 8;
         if (i % 2) {
             std::array<Byte, 9> raw{8, Byte(i / 2 + 100), 0, 2, 0, 0, 0xff, 0x0f, 0};
@@ -68,9 +76,17 @@ int main() {
             }
             if (slot == 2) CHECK(sample->mapped && sample->mapped->zr == 0.75f);
         }
+        // Malformed frames on two paths must not extend either lifetime.
+        CHECK(!radio.receive(payload.data()+1, 7, tick+249ms));
+        CHECK(wired.accept(payload.data(), 63, tick+249ms) == usb::Event::invalid);
+        CHECK(radio.reports() == unsigned(i+1));
+        CHECK(wireless && wireless->buttons == 1);
         mixed.expire(tick+250ms);
         CHECK(!mixed.sample(0, Part::Full));
-        CHECK(!mixed.update(101, *ble, tick+20ms));
+        CHECK(!mixed.update(101, *wireless, tick+20ms));
+        CHECK(radio.tick(tick+250ms) == ble::Action::None && !radio.sample());
+        CHECK(wired.tick(tick+250ms) == usb::Event::idle && wired.sample());
+        CHECK(wired.tick(tick+251ms) == usb::Event::expired && !wired.sample());
         for (int slot = 1; slot < 4; ++slot)
             CHECK(mixed.sample(slot, Part::Full));
         if (i % 16 == 0) {

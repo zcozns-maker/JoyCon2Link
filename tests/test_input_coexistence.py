@@ -213,3 +213,40 @@ def test_steam_reservation_ends_on_device_removal(monkeypatch):
     reader.scan()
     assert set(reader.pads) == {1}
     reader.close()
+
+
+def test_ignore_during_poll_discards_frame_and_reserves_alias(monkeypatch):
+    paths = {1: b"usb/a", 2: b"usb/b"}
+    reader = make_reader(monkeypatch, paths)
+    reader.pump()
+    reader.next_scan = float("inf")
+    first, second = (reader.pads[i][1] for i in (1, 2))
+    reader.hub.on_hid_sample = Mock(wraps=reader.hub.on_hid_sample)
+
+    def ignore(pad, axis):
+        if pad == 1 and axis == 5:
+            reader.hub.cfg.ignored_devices = [first]
+        return 0
+
+    reader.api.GetGamepadAxis.side_effect = ignore
+    reader.pump()
+    assert [c.args[0] for c in reader.hub.on_hid_sample.call_args_list] == [second]
+    paths[3] = paths[1]
+    reader.scan()
+    assert set(reader.pads) == {2}
+    reader.close()
+
+
+def test_ignore_between_feedback_commands(monkeypatch):
+    reader = make_reader(monkeypatch, {1: b"usb/a"})
+    reader.pump()
+    reader.next_scan = float("inf")
+    key = reader.pads[1][1]
+    api = reader.api
+    api.SetGamepadLED.reset_mock()
+    api.RumbleGamepad.side_effect = lambda *args: setattr(reader.hub.cfg, "ignored_devices", [key])
+    reader.hub.drain_feedback = Mock(return_value=[("rumble", 123), ("led", 1)])
+    reader.pump()
+    api.SetGamepadLED.assert_not_called()
+    assert not reader.pads
+    reader.close()
