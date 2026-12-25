@@ -88,7 +88,8 @@ inline std::optional<Report> read(SDL_Gamepad* pad, Purpose purpose, float deadz
     };
     auto trigger = [&](SDL_GamepadAxis a, B button) -> std::optional<float> {
         if (!SDL_GamepadHasAxis(pad, a)) return std::nullopt;
-        float strength = axis(a) / 32767.f;
+        const auto raw = axis(a);
+        const float strength = raw > 0 ? raw / 32767.f : 0.f;
         if (strength > .35f) out.buttons |= static_cast<std::uint32_t>(button);
         return strength;
     };
@@ -97,7 +98,9 @@ inline std::optional<Report> read(SDL_Gamepad* pad, Purpose purpose, float deadz
         stick(SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY),
         trigger(SDL_GAMEPAD_AXIS_LEFT_TRIGGER, B::ZL),
         trigger(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, B::ZR)};
-    if (!SDL_GamepadConnected(pad)) return std::nullopt;
+    // A Steam handoff during polling invalidates the whole bridge frame.
+    if (!SDL_GamepadConnected(pad) ||
+        (purpose == Purpose::VirtualOutput && steam_mapped(pad))) return std::nullopt;
     return out;
 }
 } // namespace ucl::sdl3

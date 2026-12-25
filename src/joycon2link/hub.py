@@ -1125,9 +1125,12 @@ class Hub:
                 live.link_state = reason
                 live.last_touches = ()
                 live.last_triggers = (0.0, 0.0)
+            # A tap extension belongs to this connection, even if a new
+            # reader immediately reclaims the same controller address.
+            self._solo_hold.pop(address, None)
             if live.source == "usb":
                 self.controllers.pop(address, None)
-                for cache in (self._cadence, self._cadence_seen, self._cadence_last, self._solo_hold):
+                for cache in (self._cadence, self._cadence_seen, self._cadence_last):
                     cache.pop(address, None)
         self.note(f"{address} disconnected ({reason})")
         self._publish(time.monotonic())

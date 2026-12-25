@@ -86,8 +86,12 @@ def test_steam_takes_over_during_feedback(monkeypatch):
     reader = make_reader(monkeypatch, {1: b"usb/a"})
     reader.pump()
     reader.next_scan = float("inf")
-    reader.api.GetGamepadSteamHandle.side_effect = [0, 1234]
-    reader.hub.drain_feedback = Mock(return_value=[("rumble", 123), ("led", 1)])
+
+    def takeover(key):
+        reader.api.GetGamepadSteamHandle.return_value = 1234
+        return [("rumble", 123), ("led", 1)]
+
+    reader.hub.drain_feedback = takeover
     reader.api.RumbleGamepad.reset_mock()
     reader.api.SetGamepadLED.reset_mock()
     reader.pump()
@@ -117,7 +121,7 @@ def test_steam_takeover_between_feedback_commands(monkeypatch):
     api = reader.api
     api.RumbleGamepad.reset_mock()
     api.SetGamepadLED.reset_mock()
-    api.GetGamepadSteamHandle.side_effect = [0, 0, 1234]
+    api.RumbleGamepad.side_effect = lambda *args: setattr(api.GetGamepadSteamHandle, "return_value", 1234)
     reader.hub.drain_feedback = Mock(return_value=[("rumble", 123), ("led", 1)])
     reader.pump()
     api.RumbleGamepad.assert_called_once()
@@ -139,3 +143,37 @@ def test_ignored_endpoint_cannot_return_under_an_alias(monkeypatch):
     reader.scan()
     assert set(reader.pads) == {1, 3}
     reader.close()
+
+
+def test_steam_takes_over_while_reading_axes(monkeypatch):
+    reader = make_reader(monkeypatch, {1: b"usb/a", 2: b"usb/b"})
+    reader.pump()
+    reader.next_scan = float("inf")
+    first, second = (reader.pads[i][1] for i in (1, 2))
+    api = reader.api
+    reader.hub.on_hid_sample = Mock(wraps=reader.hub.on_hid_sample)
+
+    def read_axis(pad, axis):
+        if pad == 1 and axis == 5:
+            api.GetGamepadSteamHandle.side_effect = lambda p: (1 << 42) if p == 1 else 0
+        return 0
+
+    api.GetGamepadAxis.side_effect = read_axis
+    reader.pump()
+    assert [c.args[0] for c in reader.hub.on_hid_sample.call_args_list] == [second]
+    assert not reader.hub.controllers[first].connected
+    assert set(reader.pads) == {2}
+    reader.close()
+
+
+def test_sdl_partial_trigger_travel_survives_digital_threshold():
+    from joycon2link.ui.view_model import view_state
+
+    for left, right in ((0, 32767), (11468, 11469), (16384, 23000)):
+        bits, _, _, triggers = sdl.decode([False] * len(sdl.KEYS), [0]*4 + [left, right], 0.)
+        frame = view_state({"physical_buttons": bits, "triggers": triggers})
+        assert (frame.trigger_l, frame.trigger_r) == (left / 32767., right / 32767.)
+        assert ("ZL" in frame.pressed) == (left > 11468)
+        assert ("ZR" in frame.pressed) == (right > 11468)
+    digital = view_state({"physical_buttons": int(sdl.Button.ZL), "triggers": (0., 0.)})
+    assert digital.trigger_l == 1. and digital.trigger_r == 0.

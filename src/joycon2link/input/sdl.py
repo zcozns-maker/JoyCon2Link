@@ -221,6 +221,11 @@ class SDLReader:
                 a, g = (c.c_float * 3)(), (c.c_float * 3)()
                 if api.GetGamepadSensorData(pad, 1, a, 3) and api.GetGamepadSensorData(pad, 2, g, 3):
                     sample = motion_sample(a, g)
+            # Ownership can change while polling axes and sensors. Discard
+            # the partial frame before it reaches any output or tap queue.
+            if not api.GamepadConnected(pad) or api.GetGamepadSteamHandle(pad):
+                self.drop(i)
+                continue
             self.hub.on_hid_sample(key, model=Model.PRO, kind="generic", buttons=bits,
                 left=left, right=right, motion=sample, battery_mv=None, path=path,
                 host_time=now, triggers=triggers, vendor=vid, product=pid, product_name=name,

@@ -79,12 +79,16 @@ def view_state(info: dict) -> ViewState:
         pressed = frozenset(str(name) for name in (info.get("buttons_down") or ()))
     deadzone = float(info.get("deadzone") if info.get("deadzone") is not None else 0.06)
     triggers = info.get("triggers") or (0.0, 0.0)
-    trigger_l = _clamp(triggers[0] if len(triggers) > 0 else 0.0)
-    trigger_r = _clamp(triggers[1] if len(triggers) > 1 else 0.0)
-    if "ZL" in pressed:
-        trigger_l = max(trigger_l, 1.0)
-    if "ZR" in pressed:
-        trigger_r = max(trigger_r, 1.0)
+
+    # Physical reports may set a digital bit partway through an analog
+    # pull. Keep the actual travel for both renderers. Digital-only pads
+    # and legacy button lists still get the full press indication.
+    def travel(index: int, key: str) -> float:
+        value = max(0.0, _clamp(triggers[index])) if index < len(triggers) else 0.0
+        if key in pressed and ("physical_buttons" not in info or value == 0.0):
+            return 1.0
+        return value
+
     touches = tuple(
         (float(point[0]), float(point[1]))
         for point in (info.get("touches") or ())
@@ -95,8 +99,8 @@ def view_state(info: dict) -> ViewState:
         pressed=pressed,
         left=_stick(info.get("left_stick"), deadzone),
         right=_stick(info.get("right_stick"), deadzone),
-        trigger_l=trigger_l,
-        trigger_r=trigger_r,
+        trigger_l=travel(0, "ZL"),
+        trigger_r=travel(1, "ZR"),
         touches=touches,
         deadzone=max(0.0, deadzone),
         lightbar=(int(bar[0]), int(bar[1]), int(bar[2])),

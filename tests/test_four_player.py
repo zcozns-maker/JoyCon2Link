@@ -68,3 +68,20 @@ def test_user_layout_change_overrides_previous_slots():
     h.cfg.pro_slot = 5
     h._publish(100.)
     assert [h.controllers[k].dsu_slot for k in KEYS] == [1, 0, 5, 2]
+
+
+def test_fast_reconnect_drops_old_press_and_feedback_only_for_that_pad():
+    h = setup_hub()
+    for lost, other in ((THIRD, FOURTH), (FOURTH, THIRD)):
+        pad(h, lost, 8)
+        pad(h, other, 4)
+        assert h.extra_pads()[lost].a
+        h.apply_rumble(h.controllers[lost].dsu_slot, 0, 177)
+        h.apply_rumble(h.controllers[other].dsu_slot, 0, 99)
+        h.detach(lost, "reader handoff")
+        pad(h, lost, 0)  # Same timestamp, inside the 34 ms tap extension.
+        assert not h.extra_pads()[lost].pressed_names()
+        assert h.extra_pads()[other].b
+        assert [h.addresses_for_slot(i) for i in range(4)] == [[key] for key in KEYS]
+        assert not any(k == "rumble" for k, _ in h.drain_feedback(lost))
+        assert ("rumble", 99) in h.drain_feedback(other)

@@ -59,6 +59,18 @@ int main() {
     CHECK(report->mapped && report->mapped->left && report->mapped->right);
     CHECK((*report->mapped->left)[1] == 1.f && (*report->mapped->right)[0] == 0.f);
     CHECK(report->pressed(Button::ZL) && report->mapped->zl == 1.f);
+    // SDL maps signed joystick axes to unsigned gamepad trigger travel.
+    // Check the analog sample independently from the digital press bit.
+    for (int value : {-32768, -9832, -9830, 0, 16384, 32767}) {
+        CHECK(SDL_SetJoystickVirtualAxis(joystick, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, Sint16(value)));
+        SDL_UpdateGamepads();
+        const int raw = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+        auto frame = read(pad, Purpose::VirtualOutput);
+        CHECK(frame && frame->mapped && frame->mapped->zr);
+        CHECK(*frame->mapped->zr == raw / 32767.f);
+        CHECK(frame->pressed(Button::ZR) == (raw > 11468));
+        CHECK(frame->pressed(Button::ZL) && frame->mapped->zl == 1.f);
+    }
     PlayersTable<> players;
     CHECK(players.reserve(1,0,Part::Full));
     auto route = players.claim(1);

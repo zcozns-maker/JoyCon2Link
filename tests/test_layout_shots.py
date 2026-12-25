@@ -166,3 +166,37 @@ def test_rounded_canvas_stays_in_slot_in_both_views():
     finally:
         slot.close()
         app.processEvents()
+
+
+def test_trigger_fill_and_bumper_geometry(monkeypatch):
+    from joycon2link.protocol.report import Button
+    from joycon2link.ui import depth
+    from joycon2link.ui.view_model import view_state
+
+    app = QApplication.instance() or QApplication([])
+    canvas = PadCanvas()
+    canvas.kind = "xbox"
+    canvas._apply_size()
+    original = depth.box
+    shapes = {}
+
+    def record(x, y, w, h, radius):
+        if x == 60:
+            shapes[h] = (y, w)
+        return original(x, y, w, h, radius)
+
+    monkeypatch.setattr(depth, "box", record)
+    try:
+        for solid in (False, True):
+            canvas.depth = solid
+            for amount in (.5, 1.):
+                canvas.state = view_state({"physical_buttons": int(Button.ZL),
+                                           "triggers": (amount, 0.)})
+                shapes.clear()
+                assert not canvas.grab().isNull()
+                assert shapes[3][1] == 42 * amount
+                assert shapes[7][0] == 16  # Bumper stays fixed.
+                assert shapes[15][0] == 12 + (3.5 * amount if solid else 0.)
+    finally:
+        canvas.close()
+        app.processEvents()

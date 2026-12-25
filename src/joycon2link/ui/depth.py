@@ -247,6 +247,7 @@ class Model:
                         self.draw(box(x,41,46,7,3),1,"#594987",active="ZR" in self.state.pressed)
                     continue
                 top = 20 if self.sense else 17 if k == "pro2" else 12
+                bumper_y = top + 4
                 travel = min(1., max(0., value))
                 # Pull the trigger toward its pivot independently of the bumper.
                 if self.solid:
@@ -256,7 +257,7 @@ class Model:
                     shoulder = ramp(top-8,15,["#fff","#d7d7de","#a4a4ab"])
                 self.draw(box(x,top,46,15,7),-6+travel*4,shoulder,
                           "#87909c",active=bool(value))
-                self.draw(box(x,top+4,48,7,3),1,"#15171c","#929cab",active=key in self.state.pressed)
+                self.draw(box(x,bumper_y,48,7,3),1,"#15171c","#929cab",active=key in self.state.pressed)
                 if value:
                     self.draw(box(x,top-2,42*value,3,1),2,HOT,None,active=True)
                 if k == "ds4":
