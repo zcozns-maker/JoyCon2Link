@@ -13,3 +13,4 @@ jobs:
         with:
           python-version: '3.12'
       - run: python tools/check_credits.py
+      - run: python tools/test_credits.py
