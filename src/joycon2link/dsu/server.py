@@ -130,12 +130,17 @@ class DsuServer:
 
         import socket as _socket
         sock = _socket.socket(_socket.AF_INET, _socket.SOCK_DGRAM)
-        sock.bind((self.host, self.port))
-        disable_udp_reset(sock)
-        sock.setblocking(False)
+        try:
+            sock.bind((self.host, self.port))
+            disable_udp_reset(sock)
+            sock.setblocking(False)
+            transport, _protocol = await loop.create_datagram_endpoint(factory, sock=sock)
+        except BaseException:
+            # The transport only takes ownership after successful creation.
+            sock.close()
+            raise
         self._loop = loop
         self._factory = factory
-        transport, _protocol = await loop.create_datagram_endpoint(factory, sock=sock)
         self.transport = transport
         sockname = transport.get_extra_info("sockname")
         bound = int(sockname[1]) if sockname else self.port

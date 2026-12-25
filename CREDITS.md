@@ -12,6 +12,10 @@ See the [UCL Core acknowledgments](https://github.com/zcozns-maker/UCL/blob/dev/
 - Thanks to [Eglantine contributors](https://github.com/Eglantine-Community/Eglantine), the maintainers who provided integration and documentation feedback, and [mrformaggio005 for PR 1320](https://github.com/Eglantine-Community/Eglantine/pull/1320). [mrformaggio005's experimental release](https://github.com/mrformaggio005/Eglantine-BLE-switch-2-controllers-mouse-mode-hd-rumble-2/releases/tag/v1.1.0-sw2-r2) was a comparison point.
 - [RetroArch](https://docs.libretro.com/guides/input-and-controls/), [BetterJoy](https://github.com/Davidobot/BetterJoy), [JoyShockMapper](https://github.com/JibbSmart/JoyShockMapper), [AntiMicroX](https://github.com/AntiMicroX/antimicrox) and the other projects in [our comparison](https://github.com/zcozns-maker/UCL/blob/dev/native-linux/core/RESEARCH.md) informed design and testing. References do not imply endorsement or inclusion of their code.
 
+## Desktop design
+
+The linked gamepad icon is an original SVG adaptation of a concept created with OpenAI image generation. Home and Players take inspiration from Nintendo’s Wii and Switch controller menus. UCL draws its own controller shapes in Qt using hardware from Nintendo, Sony Interactive Entertainment and Microsoft as visual references. The models are illustrative. No manufacturer photos or 3D files ship with these views.
+
 ## Software and hardware dependencies
 
 Components vary by build. Each retains its own terms. Preserve original copyright and license notices alongside this acknowledgment.
@@ -21,6 +25,8 @@ Components vary by build. Each retains its own terms. Preserve original copyrigh
 - Linux evdev input uses [python-evdev](https://python-evdev.readthedocs.io/) and the Linux kernel input subsystem.
 - The UI and packaging rely on [Python](https://www.python.org/), [Qt for Python and PySide6](https://doc.qt.io/qtforpython-6/), [PyInstaller](https://pyinstaller.org/) and their contributors. [pytest](https://pytest.org/) and [CMake](https://cmake.org/) support testing and builds.
 - Realtek Semiconductor Corporation supplied the firmware redistributed in applicable Windows builds through linux-firmware. See NOTICE and firmware/LICENCE.rtlwifi_firmware.txt.
+
+- Windows builds made with UCL_SDL_PREFIX include [SDL3](https://github.com/libsdl-org/SDL) by Sam Lantinga and SDL contributors. See third_party/SDL3/LICENSE.txt in the bundle.
 
 ## Keeping credits current
 

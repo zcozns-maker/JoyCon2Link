@@ -78,6 +78,7 @@ class AppConfig:
     translations: dict[str, str] = field(default_factory=dict)
     share_labels: bool = False
     depth_view: bool = True
+    light_theme: bool = False
     virtual: str = "xbox360"  # xbox360 | ds4 | both | none
     min_hold_ms: float = 34.0
     dsu_enable: bool = True
@@ -132,8 +133,8 @@ class AppConfig:
     # After a hand leaves the USB grip, scan and connect wirelessly right away.
     usb_unplug_search: bool = True
     hidhide: bool = False
-    # Cloak the raw Joy-Con 2 HID nodes from other apps (Steam) while running.
-    hide_joycons: bool = True
+    # Share Joy-Con 2 HID nodes with other apps unless hiding is enabled.
+    hide_joycons: bool = False
     # Extra physical pads, "vid:pid" hex. ViGEm and Microsoft ids are still refused.
     hid_allow: tuple[tuple[int, int], ...] = ()
     # Per HID ident. Off until the user asks to hide that physical pad.
@@ -256,6 +257,7 @@ def load_config(path: Path | None = None) -> AppConfig:
     if isinstance(rules, dict):
         cfg.translations = {k:v for k,v in rules.items() if k in TYPES and v in OPTIONS}
     cfg.share_labels = output.get("share_labels") is True
+    cfg.light_theme = output.get("light_theme", False) is True
     cfg.depth_view = output.get("depth_view", True) is True
     cfg.min_hold_ms = float(buttons.get("min_hold_ms", cfg.min_hold_ms))
     cfg.dsu_enable = bool(dsu.get("enable", cfg.dsu_enable))
@@ -318,7 +320,9 @@ def load_config(path: Path | None = None) -> AppConfig:
     cfg.usb_unplug_search = bool(hid.get("usb_unplug_search", cfg.usb_unplug_search))
     cfg.hid_enable = bool(hid.get("enable", cfg.hid_enable))
     cfg.hidhide = bool(hid.get("hidhide", cfg.hidhide))
-    cfg.hide_joycons = bool(hid.get("hide_joycons", cfg.hide_joycons))
+    # Older saved [hid] sections omitted this option and assumed hiding on.
+    # New installations ship an explicit false in the distribution template.
+    cfg.hide_joycons = hid.get("hide_joycons", "hid" in data) is True
     allow_pairs: list[tuple[int, int]] = []
     for item in hid.get("allow", ()) or ():
         text = str(item).strip().lower().replace("usb:", "")
@@ -517,6 +521,7 @@ imu_offset = "{cfg.imu_offset:#04x}"
 virtual = "{cfg.virtual}"
 share_labels = {_toml_bool(cfg.share_labels)}
 depth_view = {_toml_bool(cfg.depth_view)}
+light_theme = {_toml_bool(cfg.light_theme)}
 [output.translations]
 {chr(10).join(f'{json.dumps(k)} = {json.dumps(v)}' for k,v in sorted(cfg.translations.items()))}
 

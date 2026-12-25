@@ -13,6 +13,16 @@ constexpr bool accepts(Purpose purpose, Uint64 steam_handle) noexcept {
     return purpose == Purpose::HostInput || steam_handle == 0;
 }
 
+// Steam Virtual Gamepad can have a zero handle outside Steam's process.
+constexpr bool steam_mapped(Uint64 handle, Uint16 vendor, Uint16 product) noexcept {
+    return handle != 0 || (vendor == 0x28de && product == 0x11ff);
+}
+
+inline bool steam_mapped(SDL_Gamepad* pad) {
+    return steam_mapped(SDL_GetGamepadSteamHandle(pad), SDL_GetGamepadVendor(pad),
+                        SDL_GetGamepadProduct(pad));
+}
+
 // Snapshot of the open SDL mapping, independent of catalog matches. This
 // queries the host's SDL instance without enabling sensors or sending output.
 struct Capabilities {
@@ -43,7 +53,7 @@ inline std::optional<Capabilities> capabilities(SDL_Gamepad* pad) {
     out.gyro = SDL_GamepadHasSensor(pad, SDL_SENSOR_GYRO);
     out.accelerometer = SDL_GamepadHasSensor(pad, SDL_SENSOR_ACCEL);
     out.touchpads = SDL_GetNumGamepadTouchpads(pad);
-    out.steam_input = SDL_GetGamepadSteamHandle(pad) != 0;
+    out.steam_input = steam_mapped(SDL_GetGamepadSteamHandle(pad), out.vendor, out.product);
     const auto props = SDL_GetGamepadProperties(pad);
     if (!props || out.touchpads < 0) return std::nullopt;
     out.rumble = SDL_GetBooleanProperty(props, SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN, false);
@@ -55,7 +65,7 @@ inline std::optional<Capabilities> capabilities(SDL_Gamepad* pad) {
 // The host owns SDL initialization, event pumping and the gamepad lifetime.
 inline std::optional<Report> read(SDL_Gamepad* pad, Purpose purpose, float deadzone = 0.f) {
     if (!pad || !SDL_GamepadConnected(pad) ||
-        !accepts(purpose, SDL_GetGamepadSteamHandle(pad)) ||
+        (purpose == Purpose::VirtualOutput && steam_mapped(pad)) ||
         !std::isfinite(deadzone) || deadzone < 0 || deadzone >= 1) return std::nullopt;
     Report out;
     using B = Button;

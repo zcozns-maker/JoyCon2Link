@@ -83,6 +83,56 @@ BUILDS["0.2.6.dev9"] = (
 ) + BUILDS["0.2.6.dev8"]
 
 
+BUILDS["0.2.6.dev10"] = (
+    ("summary10", "Software - Direct status and reports",
+     "1. Choose Joy-Con hands under Emulators > Direct input. Check that Home and the Reporting draft agree on the active route.\n"
+     "2. Check that the draft omits controller addresses. Review the draft without submitting it.\n"
+     "3. For Lichii Direct, check Help for the Home and Capture + Home shortcuts."),
+    ("reconnect10", "Hardware - selected controller status",
+     "1. Select a full controller in Direct mode. Disconnect it while another pad stays connected.\n"
+     "2. Confirm Home shows a waiting message. The second pad should not take over.\n"
+     "3. Reconnect the selected pad. Confirm its name returns and input resumes."),
+) + BUILDS["0.2.6.dev9"]
+
+
+BUILDS["0.2.6.dev11"] = (
+    ("slots11", "Software - Eglantine player bindings",
+     "Start the Preview 11 Eglantine companion and enable Eglantine Direct. Connect P1 first. "
+     "Use Emulators > Direct input to assign full controllers to P2 and P3. "
+     "In Eglantine select UCL Direct Dual for P1, UCL Direct P2 and UCL Direct P3. "
+     "Save and reopen input settings. Confirm each selection remains distinct."),
+    ("drop11", "Hardware - mixed controllers and reconnect",
+     "Hold a button on P2 and disconnect it while P1 and P3 move their sticks. "
+     "Only P2 should release. Reconnect P2 without restarting either app. "
+     "Check each Joy-Con's motion and confirm no other player responds."),
+    ("fallback11", "Software - older receivers",
+     "Switch to the Preview 10 Eglantine companion. Verify P1 still works and extra slots "
+     "cannot be assigned. Stop Direct to clear the session."),
+) + BUILDS["0.2.6.dev10"]
+
+
+BUILDS["0.2.6.dev12"] = (
+    ("timing12", "Hardware - Windows Bluetooth reconnect",
+     "Reconnect one Joy-Con at a time. Keep moving the stick for 35 seconds after each return. "
+     "Check the six winrt timing samples for interval, mean, p99 and longest report gap. "
+     "Repeat with Pro Controller 2. Record any missed input."),
+    ("restart12", "Software - Eglantine recovery without P1",
+     "Use the matching Preview 12 companion. Assign P2 and P3, save bindings, then turn off P1. "
+     "Restart Eglantine while keeping UCL Direct active. Check P2 and P3 resume independently "
+     "and P1 stays neutral. Stopping Direct clears assignments."),
+) + BUILDS["0.2.6.dev11"]
+
+
+BUILDS["0.2.6.dev13"] = (
+    ("dashboard13", "Software - Home and Device Focus",
+     "Try both themes at 100%, 150% and 200% scaling. Open Players, then Devices. "
+     "Compare the 2D and 3D previews. Check the buttons and return to Home."),
+    ("handoff13", "Hardware - Steam and shared input",
+     "Open UCL alongside Steam. Test one press per action. Reconnect the second pad "
+     "and confirm the first player keeps control. Record any unwanted extra inputs."),
+) + BUILDS["0.2.6.dev12"]
+
+
 def suites(version=__version__):
     result = {}
     if preview(version):

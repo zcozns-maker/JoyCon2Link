@@ -72,6 +72,10 @@ def check(desktop=None, sdk=None):
                 if "REVIEW" in line:
                     print("::warning::" + line)
         for folder in (desktop, desktop / "_internal"):
+            if (folder / "native/SDL3.dll").exists():
+                license_file = notices / "SDL3/LICENSE.txt"
+                if not license_file.is_file() or not read(license_file):
+                    errors.append(f"Missing SDL3 license: {license_file}")
             if list((folder / "firmware").glob("*.bin")):
                 file = "firmware/LICENCE.rtlwifi_firmware.txt"
                 verify(ROOT / file, folder / file)

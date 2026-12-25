@@ -1,8 +1,8 @@
 """Read Windows-paired HID pads next to the Bumble radio.
 
 Each physical pad gets its own reader thread. The read blocks inside hidapi
-(a timeout in the driver, not a sleep over every device). Output and rumble
-go out a second handle on a writer thread so a write cannot stall the read.
+(a timeout in the driver, not a sleep over every device). Pads that need
+output open a second handle on demand so a write cannot stall the read.
 hidapi is imported only when the watcher starts. Without it, Joy-Con 2 over
 the UB500 still works and the log says HID was skipped.
 """
@@ -41,12 +41,13 @@ class HidDevice:
         self.vendor = vendor
         self.product = product
         self.serial = serial
+        self.slot = 0
         self.product_name = product_name
         self.descriptor = b""
 
     @property
     def ident(self) -> str:
-        tail = self.serial or self.path
+        tail = self.serial or ("no-serial" if not self.slot else f"no-serial-{self.slot}")
         return f"{self.vendor:04x}:{self.product:04x}:{tail}"
 
 
@@ -63,6 +64,8 @@ class HidWatcher:
         self.skipped: list[str] = []
         self._skip_noted: set[str] = set()
         self._readers: dict[str, threading.Thread] = {}
+        self._slots: dict[tuple[int, int, str], int] = {}
+        self._reader_paths: dict[str, str] = {}
         self._reader_stops: dict[str, threading.Event] = {}
         self._preview: dict[str, int] = {}
         self._rate: dict[str, tuple[float, int]] = {}
@@ -70,6 +73,7 @@ class HidWatcher:
         self._blocking_logged = False
         self._gates: dict[str, object] = {}
         self._switch_setup: set[str] = set()
+        self._streaming: set[str] = set()
         self._open_failed: set[str] = set()
 
     def start(self) -> None:
@@ -97,17 +101,13 @@ class HidWatcher:
                 pass
         self._opened.clear()
 
-    def poll_once(self, found: list[HidDevice], read, write=None) -> None:
-        """One pass. `read(path)` returns a report or None when the handle died.
-
-        `write(path, payload)` is used for Switch init. Tests pass both.
-        """
-
-        now = time.monotonic()
+    def _present(self, found: list[HidDevice]) -> dict[str, HidDevice]:
         present: dict[str, HidDevice] = {}
+        # Reserve previous slots for paths still present, even if enumeration
+        # order changes. A single serialless pad can then move ports freely.
+        paths = {(d.vendor, d.product, d.path) for d in found if not d.serial}
+        self._slots = {key: n for key, n in self._slots.items() if key in paths}
         for device in found:
-            if device.ident in self.cfg.ignored_devices:
-                continue
             route = owner(self.cfg, device.vendor, device.product, device.path, device.product_name)
             if route != "hid":
                 if route != "grip" and device.ident not in self._skip_noted:
@@ -124,7 +124,24 @@ class HidWatcher:
             if not allowed:
                 self._skip(device, reason)
                 continue
-            present[device.ident] = device
+            if not device.serial:
+                key = (device.vendor, device.product, device.path)
+                if key not in self._slots:
+                    used = {n for k, n in self._slots.items() if k[:2] == key[:2]}
+                    self._slots[key] = next(n for n in range(len(used) + 1) if n not in used)
+                device.slot = self._slots[key]
+            if device.ident not in self.cfg.ignored_devices:
+                present[device.ident] = device
+        return present
+
+    def poll_once(self, found: list[HidDevice], read, write=None) -> None:
+        """One pass. `read(path)` returns a report or None when the handle died.
+
+        `write(path, payload)` is used for Switch init. Tests pass both.
+        """
+
+        now = time.monotonic()
+        present = self._present(found)
         for ident in list(self.machine.devices):
             if ident not in present and self.machine.state(ident) == "online":
                 self._note_hid_drop(ident, now, "left the bus")
@@ -162,6 +179,8 @@ class HidWatcher:
     def _note_hid_drop(self, ident: str, now: float, reason: str) -> None:
         self.machine.note_drop(ident, now)
         state = self.machine.state(ident)
+        self._preview.pop(ident, None)
+        self._rate.pop(ident, None)
         self._inited.discard(ident)
         self._switch_setup.discard(ident)
         self._gates.pop(ident, None)
@@ -171,9 +190,9 @@ class HidWatcher:
         log.info("HID reconnect %s: %s, %s", ident, reason, state)
 
     def _skip(self, device: HidDevice, reason: str) -> None:
-        self.skipped.append(f"{device.ident}: {reason}")
         if device.ident in self._skip_noted:
             return
+        self.skipped.append(f"{device.ident}: {reason}")
         self._skip_noted.add(device.ident)
         log.warning("HID skipped %s (%s): %s", device.ident, device.path, reason)
         self.hub.note(f"HID skipped {device.ident}: {reason}")
@@ -233,8 +252,10 @@ class HidWatcher:
                 roll_dps=sample.gyro_dps[2],
             )
         from joycon2link.devices import remember_pad
+        from joycon2link.pad_names import pad_label
         if isinstance(self.hub, Hub):
-            remember_pad(self.hub, device.ident, device.product_name)
+            remember_pad(self.hub, device.ident,
+                         pad_label(device.product_name, device.vendor, device.product, sample.kind))
         self.hub.on_hid_sample(
             device.ident,
             model=model,
@@ -296,6 +317,7 @@ class HidWatcher:
         if device.ident in self._switch_setup:
             return
         self._switch_setup.add(device.ident)
+        self._streaming.add(device.ident)
         log.info("HID %s speaks the Switch report protocol; requesting 0x30 and stick calibration", device.ident)
         for payload in switch_setup_reports():
             self.writes.append((device.path, payload))
@@ -394,6 +416,9 @@ class HidWatcher:
                 info["usage_page"] != 1 or info["usage"] not in (4, 5)
             ):
                 continue
+            if not info.get("vendor_id") and not info.get("product_id"):
+                if info.get("usage_page") != 1 or info.get("usage") not in (4, 5):
+                    continue
             found.append(
                 HidDevice(
                     path=_path(info.get("path")),
@@ -403,33 +428,14 @@ class HidWatcher:
                     product_name=str(info.get("product_string") or ""),
                 )
             )
-        present: dict[str, HidDevice] = {}
-        for device in found:
-            if device.ident in self.cfg.ignored_devices:
-                continue
-            route = owner(self.cfg, device.vendor, device.product, device.path, device.product_name)
-            if route != "hid":
-                if route != "grip" and device.ident not in self._skip_noted:
-                    _, reason = admit_hid(device.vendor, device.product, device.path, extra=self.cfg.hid_allow)
-                    self._skip(device, reason or f"owned by {route}")
-                continue
-            allowed, reason = admit_hid(
-                device.vendor,
-                device.product,
-                device.path,
-                extra=self.cfg.hid_allow,
-                already_open=len(present),
-            )
-            if not allowed:
-                self._skip(device, reason)
-                continue
-            present[device.ident] = device
+        present = self._present(found)
         now = time.monotonic()
         for ident, thread in list(self._readers.items()):
-            if ident not in present or not thread.is_alive():
+            moved = ident in present and self._reader_paths.get(ident) != present[ident].path
+            if ident not in present or moved or not thread.is_alive():
                 self._stop_reader(ident)
                 if self.machine.state(ident) == "online":
-                    reason = "reader stopped" if ident in present else "left the bus"
+                    reason = "path changed" if moved else ("reader stopped" if ident in present else "left the bus")
                     self._note_hid_drop(ident, now, reason)
                 elif ident not in present and ident in self.machine.devices:
                     log.info("HID reconnect %s: still absent (%s)", ident, self.machine.state(ident))
@@ -448,6 +454,7 @@ class HidWatcher:
 
     def _start_reader(self, device: HidDevice, hidmod) -> None:
         stop = threading.Event()
+        self._reader_paths[device.ident] = device.path
         self._reader_stops[device.ident] = stop
         thread = threading.Thread(
             target=self._read_loop,
@@ -462,12 +469,47 @@ class HidWatcher:
         stop = self._reader_stops.pop(ident, None)
         if stop is not None:
             stop.set()
-        self._readers.pop(ident, None)
+        self._reader_paths.pop(ident, None)
+        thread = self._readers.pop(ident, None)
+        if thread and thread is not threading.current_thread():
+            thread.join(timeout=0.35)
 
     def _read_loop(self, device: HidDevice, hidmod, stop: threading.Event) -> None:
         path = device.path.encode("utf-8") if isinstance(device.path, str) else device.path
         reader = hidmod.device()
-        writer = None
+        writer_started = False
+        share_reader = False
+        outgoing: queue.Queue[bytes | None] = queue.Queue()
+
+        def enqueue(_path, payload):
+            nonlocal writer_started, share_reader
+            if stop.is_set() or self._stop.is_set():
+                return
+            # Don't take a second HID handle on input-only devices. Some
+            # drivers limit the number of clients that can open the pad.
+            if not writer_started and not share_reader:
+                writer = None
+                try:
+                    writer = hidmod.device()
+                    writer.open_path(path)
+                    threading.Thread(
+                        target=_drain_writes,
+                        args=(device.ident, writer, outgoing, stop),
+                        name=f"hid-out-{device.product:04x}",
+                        daemon=True,
+                    ).start()
+                    writer_started = True
+                except Exception:
+                    share_reader = True
+                    close = getattr(writer, "close", None)
+                    if close:
+                        try:
+                            close()
+                        except Exception:
+                            log.debug("HID writer did not open cleanly", exc_info=True)
+                    log.info("HID %s output shares no second handle; writes run between reads", device.ident)
+            outgoing.put(payload)
+
         try:
             reader.open_path(path)
             try:
@@ -477,49 +519,41 @@ class HidWatcher:
             device.descriptor = _descriptor(reader)
             if device.descriptor:
                 log.info("HID %s report descriptor %d bytes", device.ident, len(device.descriptor))
-            try:
-                writer = hidmod.device()
-                writer.open_path(path)
-            except Exception:
-                writer = None
-                log.info("HID %s output shares no second handle; writes run between reads", device.ident)
-            outgoing: queue.Queue[bytes] = queue.Queue()
-            writer_stop = threading.Event()
-            if writer is not None:
-                threading.Thread(
-                    target=_drain_writes,
-                    args=(device.ident, writer, outgoing, writer_stop),
-                    name=f"hid-out-{device.product:04x}",
-                    daemon=True,
-                ).start()
+            if stop.is_set() or self._stop.is_set():
+                return
             self.machine.remember(device.ident)
-            # A reader owns its own queue for the entire lifetime of its handle.
-            def enqueue(_path, payload):
-                outgoing.put(payload)
-
             self._open_and_init(device, enqueue)
+            last_report = time.monotonic()
             while not stop.is_set() and not self._stop.is_set():
-                if writer is None:
-                    _drain_nowait(reader, outgoing)
+                if share_reader:
+                    _drain_nowait(reader, outgoing, stop)
                 try:
                     report = self.read_report(reader)
                 except Exception:
                     log.info("HID read ended for %s", device.ident)
                     break
                 if report and not stop.is_set() and not self._stop.is_set():
+                    last_report = time.monotonic()
                     self._ingest(device, report, enqueue)
+                elif device.ident in self._streaming and time.monotonic() - last_report > 5:
+                    # Streaming Switch pads can leave a silent handle after sleep.
+                    log.info("HID %s stream timed out; reopening", device.ident)
+                    break
         except Exception as exc:
+            if stop.is_set() or self._stop.is_set():
+                return
+            if self.machine.state(device.ident) == "online":
+                log.exception("HID reader failed for %s", device.ident)
+                return  # Supervisor detaches the dead reader before reopening.
             log.info("HID reconnect %s: open failed: %s", device.ident, exc)
             self.hub.note(f"HID reconnect {device.ident}: open failed: {exc}")
             self._open_failed.add(device.ident)
             self.machine.note_failed(device.ident, time.monotonic())
             self.hub.set_link_state(device.ident, self.machine.state(device.ident))
         finally:
-            if writer is not None:
-                writer_stop.set()
-                close = getattr(writer, "close", None)
-                if close:
-                    close()
+            stop.set()
+            if writer_started:
+                outgoing.put(None)  # Wake the writer so it releases its handle immediately.
             close = getattr(reader, "close", None)
             if close:
                 close()
@@ -537,19 +571,28 @@ def _descriptor(handle) -> bytes:
 
 
 def _drain_writes(ident: str, handle, outgoing: queue.Queue, stop: threading.Event) -> None:
+    try:
+        _write_loop(ident, handle, outgoing, stop)
+    finally:
+        handle.close()
+
+
+def _write_loop(ident: str, handle, outgoing: queue.Queue, stop: threading.Event) -> None:
     while not stop.is_set():
         try:
             payload = outgoing.get(timeout=0.2)
         except queue.Empty:
             continue
+        if payload is None or stop.is_set():
+            return
         try:
             handle.write(bytes(payload))
         except Exception as exc:
             log.info("HID write failed %s: %s", ident, exc)
 
 
-def _drain_nowait(handle, outgoing: queue.Queue) -> None:
-    while True:
+def _drain_nowait(handle, outgoing: queue.Queue, stop: threading.Event) -> None:
+    while not stop.is_set():
         try:
             payload = outgoing.get_nowait()
         except queue.Empty:

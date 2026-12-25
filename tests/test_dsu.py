@@ -126,6 +126,38 @@ def test_live_client_gets_only_its_slot():
     asyncio.run(_live_client())
 
 
+def test_dsu_conflict_preserves_existing_server_and_allows_restart():
+    from joycon2link.app import _start_dsu
+    from joycon2link.config import AppConfig
+    from joycon2link.hub import Hub
+
+    async def exercise():
+        cfg = AppConfig()
+        cfg.dsu_enable = True
+        cfg.dsu_host = "127.0.0.1"
+        hub = Hub(cfg)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as existing:
+            existing.bind((cfg.dsu_host, 0))
+            addr = existing.getsockname()
+            cfg.dsu_port = addr[1]
+            hub.dsu_endpoint = "stale"
+            assert await _start_dsu(cfg, hub) is None
+            assert not hub.dsu_endpoint and f"port {addr[1]} in use" in hub.dsu_text
+            assert (cfg.dsu_host, cfg.dsu_port) == addr and cfg.dsu_enable
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+                client.sendto(b"still here", addr)
+                existing.settimeout(2)
+                assert existing.recv(64) == b"still here"
+        server = await _start_dsu(cfg, hub)
+        assert server is not None
+        try:
+            assert hub.dsu_endpoint == f"127.0.0.1:{addr[1]}"
+        finally:
+            server.close()
+
+    asyncio.run(exercise())
+
+
 def test_publish_clears_disconnected_slot_and_keeps_subscription():
     server = DsuServer("127.0.0.1", 0, server_id=42)
 

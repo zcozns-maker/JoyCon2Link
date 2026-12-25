@@ -9,10 +9,24 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QComboBox, QLi
     QLabel, QTreeWidget, QTreeWidgetItem, QPushButton, QInputDialog)
 from joycon2link.dev_catalog import catalog, scan, connected, database, Device, identity
 from joycon2link.protocol.report import Button
-from joycon2link.controller_db import devices, search
+from joycon2link.controller_db import FEATURES, devices, mappings, search
 from joycon2link.ui.profiles import names_for
 from random import sample
 from time import monotonic
+
+
+def _control_labels():
+    for key in ("a", "b", "x", "y", "back", "start"):
+        yield key, key.capitalize()
+    for direction in ("Up", "Right", "Down", "Left"):
+        yield "dp" + direction.lower(), "D-pad " + direction
+    for side in ("Left", "Right"):
+        for key, name in (("x", "stick X"), ("y", "stick Y"), ("stick", "stick click"),
+                          ("shoulder", "shoulder"), ("trigger", "trigger")):
+            yield side.lower() + key, side + " " + name
+    for prefix, count in (("Paddle", 4), ("Misc", 6)):
+        for n in range(1, count + 1):
+            yield prefix.lower() + str(n), f"{prefix} {n}"
 
 
 class Catalog(QWidget):
@@ -40,6 +54,20 @@ class Catalog(QWidget):
         for w in (self.find,self.filter,self.scan_button):
             tools.addWidget(w)
         root.addLayout(tools)
+        selectors = QHBoxLayout()
+        self.feature = QComboBox()
+        self.feature.setAccessibleName("Mapped controls")
+        self.feature.addItems(["All mapped controls", *FEATURES])
+        self.feature.insertSeparator(self.feature.count())
+        for key, label in _control_labels():
+            self.feature.addItem(label, key)
+        self.platform = QComboBox()
+        self.platform.setAccessibleName("Mapping platform")
+        self.platform.addItem("All platforms")
+        for selector in (self.feature, self.platform):
+            selectors.addWidget(selector)
+            selector.currentIndexChanged.connect(self.render)
+        root.addLayout(selectors)
         self.table = QTreeWidget()
         self.table.setRootIsDecorated(False)
         self.table.setHeaderLabels(["Model","ID or family","Support","Features / evidence"])
@@ -118,6 +146,10 @@ class Catalog(QWidget):
 
     def render(self):
         self.table.clear()
+        community = self.filter.currentText() == "Community mappings"
+        self.feature.setVisible(community)
+        self.platform.setVisible(community)
+        self.find.setPlaceholderText("Search model, ID, GUID or control" if community else "Search model or hardware ID")
         if self.filter.currentText() == "Hardware index":
             self.rows = {}
             self.table.setHeaderLabels(["Model", "VID:PID", "Family", "Source"])
@@ -128,12 +160,20 @@ class Catalog(QWidget):
             self.table.setCurrentItem(self.table.topLevelItem(0))
             self.detail()
             return
-        if self.filter.currentText() == "Community mappings":
+        if community:
             self.rows = {}
-            self.table.setHeaderLabels(["Model", "VID:PID", "Platform", "SDL GUID"])
-            for record in search(self.find.text()):
+            if self.platform.count() == 1:
+                self.platform.addItems(sorted({row.platform for row in mappings()}))
+            self.table.setHeaderLabels(["Model", "VID:PID", "Platform", "Mapped controls"])
+            control = self.feature.currentData() or ""
+            feature = self.feature.currentText() if self.feature.currentIndex() and not control else ""
+            platform = self.platform.currentText() if self.platform.currentIndex() else ""
+            for record in search(self.find.text(), platform, feature=feature, control=control):
+                summary = ", ".join(record.features) or ", ".join(sorted(record.controls)) or "No complete controls"
                 item = QTreeWidgetItem([record.name, record.hardware_id or "Unknown",
-                                        record.platform, record.guid])
+                                        record.platform, summary])
+                item.setToolTip(0, record.name)
+                item.setData(3, Qt.UserRole, record.guid + "   " + ", ".join(sorted(record.controls)))
                 item.setToolTip(3, record.line)
                 self.table.addTopLevelItem(item)
             self.table.setCurrentItem(self.table.topLevelItem(0))
@@ -167,9 +207,9 @@ class Catalog(QWidget):
                 self.info.setText(f"{count} SDL hardware references. Search by name, family or ID. "
                                   "Shared IDs may have multiple entries. Use Detected to test a device.")
                 return
-            self.info.setText(f"{count} SDL GameControllerDB mappings. Search a name, ID, GUID or platform. "
-                              "Hover over the GUID for bindings. UCL compatibility is unverified. "
-                              "Use Detected for live checks.")
+            selected = "\n" + item.data(3, Qt.UserRole) if item else ""
+            self.info.setText(f"{count} SDL GameControllerDB mappings. These bindings do not verify hardware "
+                              "features or UCL support. Hover over a mapping for its original bindings." + selected)
             return
         self.test.setEnabled(bool(item))
         key = item.text(1) if item else ""

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import logging
 import sys
 import threading
@@ -47,6 +48,29 @@ class LayoutFeedback(asyncio.DatagramProtocol):
             self.hub._feedback_one(address, "led", 3 if data[-1] and info["model"] == "right" else 1)
 
 
+async def _start_dsu(cfg: AppConfig, hub: Hub) -> DsuServer | None:
+    """Leave another motion server alone and keep the other UCL outputs available."""
+    hub.dsu_endpoint = ""
+    if not cfg.dsu_enable:
+        hub.set_dsu("disabled")
+        return None
+    server = DsuServer(cfg.dsu_host, cfg.dsu_port, server_id=0x4A43324C, on_rumble=hub.apply_rumble)
+    try:
+        port = await server.start()
+    except (OSError, OverflowError) as exc:
+        server.close()
+        busy = getattr(exc, "errno", None) == errno.EADDRINUSE or getattr(exc, "winerror", None) == 10048
+        problem = f"port {cfg.dsu_port} in use" if busy else f"cannot bind {cfg.dsu_host}:{cfg.dsu_port}"
+        message = f"DSU offline ({problem}). Check the DSU address and port, then restart UCL."
+        log.warning("%s %s", message, exc)
+        hub.set_dsu(message)
+        hub.note(message)
+        return None
+    hub.dsu_endpoint = f"{cfg.dsu_host}:{port}"
+    hub.set_dsu(f"{hub.dsu_endpoint}  no live players")
+    return server
+
+
 async def _serve(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
     from joycon2link.output.direct_live import DirectRouter
     from joycon2link.output.focus import FocusHandoff
@@ -67,14 +91,7 @@ async def _serve(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
     hub.cloak = cloak
     hub.on_grip_enumerated = cloak.schedule_apply
     threading.Thread(target=cloak.startup, daemon=True, name="HidHide").start()
-    server: DsuServer | None = None
-    if cfg.dsu_enable:
-        server = DsuServer(cfg.dsu_host, cfg.dsu_port, server_id=0x4A43324C, on_rumble=hub.apply_rumble)
-        port = await server.start()
-        hub.dsu_endpoint = f"{cfg.dsu_host}:{port}"
-        hub.set_dsu(f"{hub.dsu_endpoint}  no live players")
-    else:
-        hub.set_dsu("disabled")
+    server = await _start_dsu(cfg, hub)
 
     # Wake on new input instead of polling. A 1 ms asyncio.sleep loop on the
     # Windows Proactor loop starves Bumble's USB thread callbacks.
@@ -119,9 +136,10 @@ async def _serve(cfg: AppConfig, hub: Hub, stop: asyncio.Event) -> None:
                 if generation != last:
                     last = generation
                     try:
-                        if hub.take_pad_reset():
-                            pads.reset()
+                        layout_changed = hub.take_pad_reset()
                         combined, devices = hub.gamepad_targets()
+                        if layout_changed:
+                            pads.reconcile_layout(combined, devices)
                         focus = router.focus
                         if focus is not None:
                             focus.poll()

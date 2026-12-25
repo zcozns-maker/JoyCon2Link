@@ -1,6 +1,6 @@
 """Device-specific button layout editor. Only Save changes live input."""
 from PySide6.QtCore import QSettings, Qt
-from PySide6.QtWidgets import (QDialog, QVBoxLayout, QComboBox, QGridLayout, QLabel,
+from PySide6.QtWidgets import (QDialog, QScrollArea, QWidget, QVBoxLayout, QComboBox, QGridLayout, QLabel,
                                QDialogButtonBox, QMessageBox, QPushButton)
 from joycon2link.input.layouts import KEYS, PRESETS, device_key, load_layouts, save_layout
 
@@ -32,7 +32,10 @@ class LayoutEditor(QDialog):
         from .profiles import names_for
         info = next((r for r in hub.snapshot().controllers if r["address"] == address), {"address": address})
         names = names_for(hub, info)
-        grid = QGridLayout()
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        controls = QWidget()
+        grid = QGridLayout(controls)
         self.fields = {}
         for i, name in enumerate(KEYS):
             col, row = divmod(i, 9)
@@ -46,7 +49,10 @@ class LayoutEditor(QDialog):
             label.setText(names[name])
             grid.addWidget(label, row, col*2)
             grid.addWidget(field, row, col*2+1)
-        box.addLayout(grid)
+        scroll.setWidget(controls)
+        box.addWidget(scroll, 1)
+        available = self.screen().availableGeometry()
+        self.resize(min(820, available.width() - 24), min(560, available.height() - 64))
         current = hub.pad_layouts.get(device_key(address))
         self.fill(dict(current.names) if current else {})
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)

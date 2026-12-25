@@ -20,6 +20,7 @@ from joycon2link.protocol.ids import ACCEL_LSB_PER_G, GYRO_DPS_PER_LSB
 
 
 _PACKET = struct.Struct("<4sBBBBQI8f")
+_MULTI = struct.Struct("<4sBBBBQI9f")
 _OPTICAL_PACKET = struct.Struct("<4sBBBBHH")
 # magic, version, side, sequence, time-to-live ms, reserved,
 # low amplitude, low frequency Hz, high amplitude, high frequency Hz.
@@ -100,6 +101,9 @@ class LichiiDirect:
         self.target = target
         self.endpoint = TARGETS[target]
         self.last_ack = None
+        self.multi_until = 0.0
+        self._next_probe = 0.0
+        self.slots = {}  # Session reservations survive a physical disconnect.
         self._socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self._socket.setblocking(False)
         self._mask = 0
@@ -117,6 +121,8 @@ class LichiiDirect:
             return
         for side in (0, 1):
             self.send(side, connected=False)
+        for slot in self.slots.values():
+            self.release_slot(slot)
         self.closed = True
         try:
             self._socket.close()
@@ -130,6 +136,10 @@ class LichiiDirect:
         if self.closed or (not force and now < self._next_poll):
             return
         self._next_poll = now + 0.003
+        if (self.target == "Eglantine" and self.slots and now >= self.multi_until
+                and now >= self._next_probe):
+            self._next_probe = now + 0.25
+            self._send(b"UCL-4P/?")
         for _ in range(32):
             try:
                 data, sender = self._socket.recvfrom(64)
@@ -140,7 +150,10 @@ class LichiiDirect:
             if self.target != "Lichii":
                 if data == b"UCL-OK/1":
                     self.last_ack = now
-                continue
+                elif data == b"UCL-4P/2" and self.target == "Eglantine":
+                    self.multi_until = now + 0.8
+                if self.target != "Eglantine" or now >= self.multi_until or data[:4] != RUMBLE_MAGIC:
+                    continue
             if len(data) == 6 and data[:5] == b"J2LQ\x01" and data[5] <= 3:
                 self._mask, self._expires = data[5], now + 0.25
                 continue
@@ -181,7 +194,11 @@ class LichiiDirect:
         *,
         connected: bool = True,
         physical_motion=None,
+        slot=0,
     ) -> None:
+        if slot and (slot not in (1, 2, 3) or self.target != "Eglantine"
+                     or time.monotonic() >= self.multi_until):
+            return
         flags = int(connected)
         rates = gravity = _ZERO
         if connected and physical_motion is not None:
@@ -193,14 +210,21 @@ class LichiiDirect:
             # DSU axis mapping and Lichii's DSU receiver. Use physical units.
             rates = tuple(value * GYRO_DPS_PER_LSB / 360.0 for value in gyro)
             gravity = tuple(-value / ACCEL_LSB_PER_G for value in accel)
-        packet = _PACKET.pack(
-            b"J2LK", 1, side, flags, 0, time.monotonic_ns() // 1000, buttons,
+        values = (
+            b"J2LK", 2 if slot else 1, side, flags, slot, time.monotonic_ns() // 1000, buttons,
             stick[0], -stick[1], *rates, *gravity,
         )
-        self._send(packet)
+        self._send(_MULTI.pack(*values, 0.) if slot else _PACKET.pack(*values))
 
-    def send_pad(self, buttons, left, right, triggers, motion):
-        """One full pad occupies the two Direct channels. Use one physical IMU."""
+    def release_slot(self, slot):
+        for side in (0, 1):
+            self._send(_MULTI.pack(b"J2LK", 2, side, 0, slot,
+                                   time.monotonic_ns() // 1000, 0, *([0.] * 9)))
+
+    def send_pad(self, buttons, left, right, triggers, motion, *, slot=0):
+        if slot and (slot not in (1, 2, 3) or self.target != "Eglantine"
+                     or time.monotonic() >= self.multi_until):
+            return
         from joycon2link.protocol.report import Button
         if triggers[0] >= .5:
             buttons |= int(Button.ZL)
@@ -213,9 +237,13 @@ class LichiiDirect:
         # Receiver selects the hand-specific bits. Never invent a second gyro.
         for side,stick in enumerate((left,right)):
             imu = side == 1 and motion is not None
-            self._send(_PACKET.pack(b"J2LK",1,side,3 if imu else 1,0,stamp,int(buttons),
-                                    stick[0],-stick[1],*(rates if imu else _ZERO),
-                                    *(gravity if imu else _ZERO)))
+            values = (b"J2LK", 2 if slot else 1, side, 3 if imu else 1, slot, stamp,
+                      int(buttons), stick[0], -stick[1], *(rates if imu else _ZERO),
+                      *(gravity if imu else _ZERO))
+            if slot:
+                self._send(_MULTI.pack(*values, max(0., min(1., triggers[side]))))
+            else:
+                self._send(_PACKET.pack(*values))
 
     def send_optical(self, side: int, x: int, y: int, *, on_surface: bool) -> None:
         self._send(_OPTICAL_PACKET.pack(b"J2LM", 1, side, int(on_surface), 0, x, y))

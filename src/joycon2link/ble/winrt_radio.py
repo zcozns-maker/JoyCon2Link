@@ -13,12 +13,16 @@ The GATT session is unverified against a live controller.
 from __future__ import annotations
 
 import asyncio
+from collections import Counter, deque
+from threading import Lock
 from contextlib import AsyncExitStack
 import time
 import sys
 
 from joycon2link.protocol.ids import NINTENDO_COMPANY_ID, vibration_uuid
-from joycon2link.protocol.rumble import amplitude_from_byte, encode_band_packet, encode_rumble_packet, rumble_steps
+from joycon2link.protocol.rumble import (
+    amplitude_from_byte, encode_band_packet, encode_rumble_packet, rumble_steps,
+)
 
 import logging
 
@@ -102,8 +106,7 @@ async def run_winrt_radio(cfg, hub, stop) -> None:
     from joycon2link.protocol.ids import CHAR_COMMAND, CHAR_INPUT, INPUT_SERVICE
 
     hub.note(
-        "Windows Bluetooth mode: the stack will not accept a 7.5 ms interval. "
-        "Expect higher latency than the dedicated dongle."
+        "Windows manages the Bluetooth interval. Check the timing log after reconnecting."
     )
     hub.set_dongle("Windows Bluetooth (no connection-interval control)")
     loop = asyncio.get_running_loop()
@@ -423,6 +426,37 @@ def _connection_details(device):
     return interval, tx, rx, why
 
 
+class _ReportWindow:
+    """WinRT can deliver callbacks on another thread while we drain a window."""
+
+    def __init__(self):
+        self.lock = Lock()
+        self.sizes = Counter()
+        self.gaps = deque(maxlen=4096)
+        self.last = None
+
+    def record(self, data):
+        with self.lock:
+            self.sizes[len(data)] += 1
+            if len(data) < 4 or data[0] == 0x15:
+                return
+            now = time.monotonic()
+            if self.last is not None:
+                self.gaps.append((now - self.last) * 1000)
+            self.last = now
+
+    def drain(self):
+        with self.lock:
+            sizes, self.sizes = self.sizes, Counter()
+            gaps, self.gaps = self.gaps, deque(maxlen=4096)
+        if not gaps:
+            return sizes, "gaps=0"
+        ordered = sorted(gaps)
+        p99 = ordered[(99 * len(ordered) - 1) // 100]
+        return sizes, (f"gaps={len(gaps)} mean_ms={sum(gaps)/len(gaps):.2f} "
+                       f"p99_ms={p99:.2f} max_ms={ordered[-1]:.2f}")
+
+
 async def _session(
     numeric,
     address,
@@ -506,7 +540,7 @@ async def _session(
         accepting = True
 
         replies: list[bytes] = []
-        notify = {"count": 0, "bytes": {}}
+        window = _ReportWindow()
 
         def on_reply(_sender, args) -> None:
             frame = _buffer_bytes(args.characteristic_value, data_reader)
@@ -518,8 +552,7 @@ async def _session(
             if not accepting:
                 return
             data = _buffer_bytes(args.characteristic_value, data_reader)
-            notify["count"] += 1
-            notify["bytes"][len(data)] = notify["bytes"].get(len(data), 0) + 1
+            window.record(data)
             if len(data) >= 4 and data[0] == 0x15:
                 replies.append(data)
                 return
@@ -548,6 +581,7 @@ async def _session(
             supervision_ms=None,
             dle_tx_octets=None,
             mtu=None,
+            source="winrt",
         )
         reason = "Windows Bluetooth session closed"
         def detached():
@@ -560,6 +594,26 @@ async def _session(
         live = hub.controllers.get(address)
         if live is not None:
             live.detail = "Windows Bluetooth (interval not controllable)"
+        session = live.timing if live is not None else None
+        started = time.monotonic()
+
+        async def report_shapes() -> None:
+            sample = 0
+            while not stop.is_set():
+                await asyncio.sleep(5.0)
+                sizes, gaps = window.drain()
+                if sizes:
+                    shapes = ", ".join(f"{n}B x{c}" for n, c in sorted(sizes.items()))
+                    log.info("winrt: %s notifications %d (%s)", address, sum(sizes.values()), shapes)
+                sample += 1
+                if sample <= 6:
+                    interval, _, _, _ = _connection_details(device)
+                    hub.update_winrt_interval(address, session, interval)
+                    log.info("winrt: timing %s elapsed_s=%.2f interval_ms=%s %s",
+                             model.label, time.monotonic() - started,
+                             f"{interval:g}" if interval is not None else "unknown", gaps)
+
+        resources.callback(asyncio.get_running_loop().create_task(report_shapes()).cancel)
         writes = session_writes(led_mask=hub.led_mask_for(address), rumble_sample=None)
         for index, payload in enumerate(writes):
             assert_no_pairing_write(payload)
@@ -690,15 +744,6 @@ async def _session(
 
         resources.push_async_callback(finish_feedback)
         hub.note(f"{model.label} reporting over Windows Bluetooth")
-        async def report_shapes() -> None:
-            while not stop.is_set():
-                await asyncio.sleep(5.0)
-                if notify["count"]:
-                    shapes = ", ".join(f"{n}B x{c}" for n, c in sorted(notify["bytes"].items()))
-                    log.info("winrt: %s notifications %d (%s)", address, notify["count"], shapes)
-                    notify["count"] = 0
-                    notify["bytes"] = {}
-        resources.callback(asyncio.get_running_loop().create_task(report_shapes()).cancel)
         while not stop.is_set():
             if hub.link_paused(address):
                 reason = "Disconnected manually"

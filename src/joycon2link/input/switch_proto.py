@@ -14,6 +14,7 @@ is present. Scales are the public ones and are not re-measured here.
 from __future__ import annotations
 
 import math
+import struct
 from dataclasses import dataclass
 
 FACTORY_LEFT = 0x603D
@@ -326,17 +327,23 @@ class StickGate:
         return unpack12(data, 6), unpack12(data, 9)
 
     def simple_sticks(self, data: bytes) -> tuple[tuple[float, float], tuple[float, float]]:
-        """0x3F sticks are 12-bit at byte 4. The first still sample is the center."""
-
-        raw_l = unpack12(data, 4)
-        raw_r = unpack12(data, 7)
+        if len(data) < 12:
+            return (0.0, 0.0), (0.0, 0.0)
         if self.simple_left is None:
-            self.simple_left = raw_l
-            self.simple_right = raw_r
-        assert self.simple_right is not None and self.simple_left is not None
-        left = _from_center(raw_l, self.simple_left)
-        right = _from_center(raw_r, self.simple_right)
-        return left, right
+            # Avoid treating a held stick at wake-up as the neutral position.
+            axes = struct.unpack_from("<4H", data, 4)
+            center = tuple(v if abs(v - 32768) <= 4096 else 32768 for v in axes)
+            self.simple_left, self.simple_right = center[:2], center[2:]
+        return simple_axes(data, self.simple_left, self.simple_right)
+
+
+def simple_axes(data, left=(32768, 32768), right=(32768, 32768)):
+    """0x3F uses four little-endian words. UCL expects up positive."""
+    def axis(value, center):
+        return (value - center) / (65535 - center if value > center else center)
+
+    lx, ly, rx, ry = struct.unpack_from("<4H", data, 4)
+    return (axis(lx, left[0]), -axis(ly, left[1])), (axis(rx, right[0]), -axis(ry, right[1]))
 
 
 def _idle_cal(center: tuple[int, int]) -> StickCal:
@@ -355,12 +362,3 @@ def _spread(points: list[tuple[float, float, float, float]], ix: int, iy: int) -
     mean_x = sum(point[ix] for point in points) / count
     mean_y = sum(point[iy] for point in points) / count
     return max(math.hypot(point[ix] - mean_x, point[iy] - mean_y) for point in points)
-
-
-def _from_center(raw: tuple[int, int], center: tuple[int, int]) -> tuple[float, float]:
-    # Full 12-bit travel. A one-nibble idle jitter (~256 counts) stays inside
-    # the default 8% deadzone; a real push still leaves center.
-    span = 4096.0
-    x = max(-1.0, min(1.0, (raw[0] - center[0]) / span))
-    y = max(-1.0, min(1.0, (raw[1] - center[1]) / span))
-    return x, y

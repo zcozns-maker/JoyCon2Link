@@ -98,7 +98,10 @@ class HidHideManager:
         self.vendor_status = ""
         self.setup_runs = 0          # bumped when the one-time setup finished ok
         self.helper_version = 0
-        self._lock = threading.Lock()
+        # Serialize the helper call *and* its state change. A request can
+        # finish while shutdown or a Settings toggle is trying to restore.
+        self._lock = threading.RLock()
+        self._closing = threading.Event()
         self._timer: threading.Timer | None = None
 
     # ---- environment ------------------------------------------------------
@@ -177,7 +180,13 @@ class HidHideManager:
 
     # ---- lifecycle --------------------------------------------------------
     def apply(self, reason: str = "startup") -> bool:
-        if not getattr(self.cfg, "hide_joycons", True):
+        with self._lock:
+            if self._closing.is_set():
+                return False
+            return self._apply_locked(reason)
+
+    def _apply_locked(self, reason: str) -> bool:
+        if not getattr(self.cfg, "hide_joycons", False):
             self._set_status("not hidden: setting is off")
             return False
         blocked = self.blocker()
@@ -198,6 +207,10 @@ class HidHideManager:
         return True
 
     def restore(self, reason: str = "exit") -> bool:
+        with self._lock:
+            return self._restore_locked(reason)
+
+    def _restore_locked(self, reason: str) -> bool:
         if not self.applied and not self.saved.exists():
             return True
         blocked = self.blocker()
@@ -215,7 +228,7 @@ class HidHideManager:
 
     def startup(self) -> None:
         try:
-            if getattr(self.cfg, "hide_joycons", True):
+            if getattr(self.cfg, "hide_joycons", False):
                 self.apply("startup")
             elif self.saved.exists():
                 self.restore("left over from an earlier run")
@@ -225,6 +238,7 @@ class HidHideManager:
             log.exception("Joy-Con hiding: startup failed")
 
     def shutdown(self) -> None:
+        self._closing.set()
         if self._timer is not None:
             self._timer.cancel()
         try:
@@ -244,9 +258,15 @@ class HidHideManager:
             self.update_needed = False
 
     def release_vendor(self, product: int) -> bool:
+        with self._lock:
+            if self._closing.is_set():
+                return False
+            return self._release_vendor_locked(product)
+
+    def _release_vendor_locked(self, product: int) -> bool:
         # Ask the helper to restart one hand's Joy-Con vendor interface (MI_01) so a program
         # that grabbed it first lets go. Only with hiding on; never touches the HID interface.
-        if not getattr(self.cfg, "hide_joycons", True):
+        if not getattr(self.cfg, "hide_joycons", False):
             self.vendor_status = "not released: hiding is off in Settings"
             return False
         blocked = self.blocker()
@@ -267,7 +287,7 @@ class HidHideManager:
 
     def schedule_apply(self, *_args) -> None:
         """The grip enumerated a hand: hide its (possibly new) HID node."""
-        if not getattr(self.cfg, "hide_joycons", True):
+        if self._closing.is_set() or not getattr(self.cfg, "hide_joycons", False):
             return
         if self._timer is not None:
             self._timer.cancel()
@@ -283,8 +303,17 @@ class HidHideManager:
 
     def set_enabled(self, enabled: bool) -> None:
         self.cfg.hide_joycons = enabled
-        target = self._reapply if enabled else (lambda: self.restore("turned off in Settings"))
-        threading.Thread(target=target, daemon=True, name="HidHide").start()
+
+        def sync():
+            with self._lock:
+                if self._closing.is_set() or self.cfg.hide_joycons != enabled:
+                    return  # A newer Settings choice superseded this worker.
+                if enabled:
+                    self._reapply()
+                else:
+                    self.restore("turned off in Settings")
+
+        threading.Thread(target=sync, daemon=True, name="HidHide").start()
 
     # ---- one-time setup ---------------------------------------------------
     def install(self) -> str:

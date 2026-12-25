@@ -1,11 +1,31 @@
 """Offline mapping evidence, independent of device authorization and local tests."""
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from pathlib import Path
 import re
 import sys
 
 from joycon2link.config import resource_root
+
+# These describe SDL's logical bindings, not physical hardware or capabilities.
+# An axis can be mapped from buttons and a trigger may be digital.
+_AXES = {"leftx", "lefty", "rightx", "righty"}
+_PADDLES = {"paddle1", "paddle2", "paddle3", "paddle4"}
+_GROUPS = {
+    "Face buttons": {"a", "b", "x", "y"},
+    "D-pad": {"dpup", "dpright", "dpdown", "dpleft"},
+    "Left stick axes": {"leftx", "lefty"},
+    "Right stick axes": {"rightx", "righty"},
+    "Stick clicks": {"leftstick", "rightstick"},
+    "Triggers": {"lefttrigger", "righttrigger"},
+    "Shoulders": {"leftshoulder", "rightshoulder"},
+    "Guide button": {"guide"},
+    "Touchpad button": {"touchpad"},
+}
+FEATURES = (*_GROUPS, "Paddles")
+_CONTROLS = set.union(*_GROUPS.values(), _PADDLES, {"start", "back"},
+                      {f"misc{i}" for i in range(1, 7)})
+_BINDING = re.compile(r"(?:b[0-9]+|[+-]?a[0-9]+~?|h[0-9]+\.(?:[1-9]|1[0-5]))")
 
 
 @dataclass(frozen=True)
@@ -15,6 +35,26 @@ class Mapping:
     platform: str
     hardware_id: str
     line: str
+
+    @cached_property
+    def controls(self) -> frozenset[str]:
+        """Complete logical controls, including axes bound in two halves."""
+        bound = set()
+        for field in self.line.split(",")[2:]:
+            key, _, value = field.partition(":")
+            if (key in _CONTROLS or (key.startswith(("+", "-")) and key[1:] in _AXES)) and _BINDING.fullmatch(value):
+                bound.add(key)
+        full = bound & _CONTROLS
+        full.update(axis for axis in _AXES if "+" + axis in bound and "-" + axis in bound)
+        return frozenset(full)
+
+    @cached_property
+    def features(self) -> tuple[str, ...]:
+        """Groups require every listed control, except paddles where any qualifies."""
+        groups = [name for name, required in _GROUPS.items() if required <= self.controls]
+        if _PADDLES & self.controls:
+            groups.append("Paddles")
+        return tuple(groups)
 
 
 def hardware_id(guid):
@@ -59,12 +99,19 @@ def mappings():
     return ()
 
 
-def search(query="", platform=""):
+def search(query="", platform="", *, feature="", control=""):
     term = query.casefold().strip()
+    key = control.casefold().strip()
     for row in mappings():
         if platform and platform.casefold() != row.platform.casefold():
             continue
-        if term in f"{row.hardware_id} {row.name} {row.guid} {row.platform}".casefold():
+        if feature and feature not in row.features:
+            continue
+        if key and key not in row.controls:
+            continue
+        if (term in f"{row.hardware_id} {row.name} {row.guid} {row.platform}".casefold()
+                or any(term in group.casefold() for group in row.features)
+                or any(term in name for name in row.controls)):
             yield row
 
 

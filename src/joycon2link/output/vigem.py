@@ -281,6 +281,24 @@ class VirtualPads:
             hat = directions.DS4_BUTTON_DPAD_NONE
         pad.directional_pad(hat)
 
+    def reconcile_layout(self, combined: PadState | None, devices: dict[str, PadState]) -> None:
+        """Handle an explicit roster change before sync applies focus filtering.
+
+        An independent pad joining at the end or handing off to Steam should
+        not unplug every other player's target. A new earlier player, a swap
+        or switching between combined and split still needs creation order.
+        """
+        retained = tuple(key for key in self._devices if key in devices)
+        if ((combined is None) != (self._combined is None)
+                or retained != tuple(devices)[:len(retained)]):
+            self.reset()
+            return
+        for key in tuple(self._devices):
+            if key not in devices:
+                self._drop_group(self._devices.pop(key))
+                self._seen.pop(key, None)
+                self._kinds.pop(key, None)
+
     def reset(self) -> None:
         """Unplug every target so the next sync creates them in call order.
 
@@ -292,6 +310,7 @@ class VirtualPads:
         self._combined = None
         for key in list(self._devices):
             self._drop_group(self._devices.pop(key))
+        self._seen.clear()
 
     def close(self) -> None:
         self.reset()

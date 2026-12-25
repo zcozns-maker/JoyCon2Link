@@ -3,6 +3,7 @@ from PyInstaller.utils.hooks import collect_submodules
 from PyInstaller.utils.hooks import collect_all
 
 from pathlib import Path
+import os
 
 root = Path(SPECPATH)
 datas = [(str(root / name), ".") for name in ("joycon2link.toml", "LICENSE", "NOTICE", "CREDITS.md")]
@@ -24,6 +25,11 @@ binaries = []
 monitor = root / "native" / "jc2l_gamepads.dll"
 if monitor.is_file():
     binaries.append((str(monitor), "native"))
+# Optional SDL installation prefix. Ship its upstream license with the DLL.
+if os.environ.get("UCL_SDL_PREFIX"):
+    prefix = Path(os.environ["UCL_SDL_PREFIX"]).resolve(strict=True)
+    binaries.append((str(prefix / "bin/SDL3.dll"), "native"))
+    datas.append((str(prefix / "licenses/SDL3/LICENSE.txt"), "third_party/SDL3"))
 hiddenimports = []
 hiddenimports += collect_submodules('winrt')
 tmp_ret = collect_all('bumble')

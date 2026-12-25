@@ -90,7 +90,12 @@ def saved_host(cfg, address):
 
 
 def remember_pad(hub, address, label):
-    if address in hub.cfg.known_pads or address in hub.cfg.ignored_devices:
+    previous = hub.cfg.known_pads.get(address)
+    if address in hub.cfg.ignored_devices or previous == label:
+        return
+    if previous is not None and (not label or previous.lower() not in {
+        "wireless controller", "wireless gamepad", "gamepad"
+    }):
         return
     with hub._lock:
         hub.cfg.known_pads[address] = label or "Gamepad"

@@ -82,6 +82,8 @@ passthrough = false
 enable = true
 usb_grip = true
 hidhide = false
+# Leave Joy-Cons visible to other apps unless hiding is requested in Settings.
+hide_joycons = false
 # Extra physical pads only, as "vid:pid". 045e and ViGEm paths are never opened.
 allow = []
 

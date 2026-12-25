@@ -17,6 +17,7 @@ from joycon2link.input.mouse_mode import normalize_mouse_combo
 from joycon2link.protocol.motion import parse_axis
 from joycon2link.ui.autostart import apply_start_with_windows
 from joycon2link.ui.pad_art import MotionBox, PadCanvas, PadSlot
+from joycon2link.ui.theme import STYLESHEET as STYLESHEET, apply_theme
 from joycon2link.ui.summary import battery_text, connection_summary, output_summary
 
 try:
@@ -47,6 +48,7 @@ try:
         QSizePolicy,
         QSpinBox,
         QSplitter,
+        QStackedWidget,
         QSystemTrayIcon,
         QTabWidget,
         QVBoxLayout,
@@ -57,89 +59,6 @@ except ImportError as exc:  # pragma: no cover - exercised only without the extr
         "PySide6 is required for the window. Install it with "
         'pip install -e ".[gui]" or run with --console.'
     ) from exc
-
-
-STYLESHEET = """
-QWidget {
-    background: #101114;
-    color: #e8eaed;
-    font-family: "Segoe UI", "Helvetica Neue", sans-serif;
-    font-size: 13px;
-}
-QLabel, QCheckBox, QRadioButton { background: transparent; }
-QMainWindow { background: #101114; }
-QScrollArea { border: none; background: #101114; }
-QScrollArea > QWidget > QWidget { background: #101114; }
-QTabWidget::pane { border: none; }
-QTabBar::tab { color: #bbc4d2; background: #1a1e26; padding: 10px 18px;
-              border-top-left-radius: 8px; border-top-right-radius: 8px; margin-right: 3px; }
-QTabBar::tab:selected { background: #323947; color: white; border-bottom: 2px solid #fe6486; }
-QTabBar::tab:disabled { color: #747c8a; }
-QFrame#card {
-    background: #181b22;
-    border: 1px solid #2c313c;
-    border-radius: 14px;
-}
-QFrame#banner {
-    background: #243044;
-    border: 1px solid #3d5278;
-    border-radius: 10px;
-}
-QLabel#title { font-size: 22px; font-weight: 650; letter-spacing: 0.2px; }
-QLabel#subtle { color: #8b93a7; }
-QLabel#live { color: #7ee0c6; font-family: "Cascadia Mono", Consolas, monospace; }
-QLabel#warn { color: #e6c07b; font-family: "Cascadia Mono", Consolas, monospace; }
-QLabel#bad { color: #ff7b72; font-family: "Cascadia Mono", Consolas, monospace; }
-QLabel#mutedmono { color: #8b93a7; font-family: "Cascadia Mono", Consolas, monospace; }
-QLabel#pill {
-    background: #222733;
-    border-radius: 9px;
-    padding: 4px 10px;
-    color: #c5d0e0;
-}
-QPushButton {
-    background: #222733;
-    border: 1px solid #343b4d;
-    border-radius: 8px;
-    padding: 7px 14px;
-}
-QPushButton:hover { background: #2a3142; }
-QPushButton:checked { background: #71364e; border-color: #bb6584; }
-QPushButton#primary { background: #a74766; border: 1px solid #d77394; color: #fff6fa; }
-QPushButton#primary:hover { background: #bb5274; }
-QFrame#pairCard { background: #181b22; border: 1px solid #2c313c; border-radius: 14px; }
-QLabel#batteryStatus { color: #a9ddc9; padding: 4px 8px; background: #222733; border-radius: 7px; }
-QRadioButton#connectionOption { padding: 12px; border: 1px solid #343b4d; border-radius: 10px; }
-QRadioButton#connectionOption:checked { background: #382330; border: 1px solid #d77394; }
-QPlainTextEdit, QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {
-    background: #12141a;
-    border: 1px solid #2c313c;
-    border-radius: 8px;
-    padding: 4px 8px;
-    selection-background-color: #a74766;
-}
-QComboBox { padding-right: 30px; }
-QComboBox::drop-down { width: 26px; border: none; }
-QComboBox::down-arrow { image: url("@down@"); width: 14px; height: 10px; }
-QSlider::groove:horizontal { height: 4px; background: #2c313c; border-radius: 2px; }
-QSlider::handle:horizontal {
-    width: 16px; height: 16px; margin: -6px 0; background: #7ee0c6; border-radius: 8px;
-}
-QCheckBox { spacing: 8px; padding: 2px 0; }
-QRadioButton { spacing: 10px; }
-QCheckBox::indicator, QRadioButton::indicator, QMenu::indicator:non-exclusive, QMenu::indicator:exclusive {
-    width: 16px; height: 16px; border: 2px solid #c3cbda; border-radius: 3px; background: #12141a;
-}
-QCheckBox::indicator:hover, QRadioButton::indicator:hover,
-QCheckBox::indicator:focus, QRadioButton::indicator:focus { border-color: #fe83a1; }
-QCheckBox::indicator:checked, QRadioButton::indicator:checked, QMenu::indicator:checked {
-    background: #7ee0c6; border-color: #7ee0c6; image: url("@tick@");
-}
-QCheckBox::indicator:disabled, QRadioButton::indicator:disabled { border-color: #80899b; }
-QCheckBox::indicator:disabled:checked, QRadioButton::indicator:disabled:checked { background: #879eab; }
-QCheckBox:disabled, QRadioButton:disabled { color: #949cad; }
-QDialog { background: #14171d; }
-""".replace("@down@", Path(__file__).with_name("down.svg").resolve().as_posix()).replace("@tick@", Path(__file__).with_name("tick.svg").resolve().as_posix())
 
 
 def _app_icon() -> QIcon:
@@ -379,7 +298,7 @@ class ControllerCard(QFrame):
         connected = bool(info.get("connected"))
         state = (info.get("grip_connection") or "connected") if connected else str(info.get("detail") or "down")
         self.state.setText(state)
-        color = "#7ee0c6" if connected else "#8b93a7"
+        color = "#7ee0c6" if connected else "#a4afc3"
         if connected and float(info.get("hz") or 0) < 40:
             color = "#e6c07b"
         self.state.setStyleSheet(
@@ -590,7 +509,6 @@ class _Half(QWidget):
         self.state.setText((info.get("grip_connection") or "connected") if connected else str(info.get("detail") or "down"))
         interval = info.get("interval_ms")
         iv = f"{interval:.2f} ms" if isinstance(interval, (int, float)) else "—"
-        from joycon2link.ui.summary import battery_text
 
         slot = f" · DSU slot {info['dsu_slot']}" if info.get("dsu_slot") is not None else ""
         self.stats.setText(f"{iv}   {float(info.get('hz') or 0):.0f} Hz{slot}")
@@ -753,7 +671,7 @@ class SettingsPage(QWidget):
         privilege_settings(form, hub, parent)
         from .translation import Translation
         self.translation = Translation(self.forms["Controllers"], cfg)
-        self.depth_view = QCheckBox("3D controller view")
+        self.depth_view = QCheckBox("3D model on Home (off uses the 2D outline)")
         self.depth_view.setChecked(cfg.depth_view)
         form.addRow(self.depth_view)
         form = self.forms["Lichii"]
@@ -1216,8 +1134,9 @@ class MainWindow(QMainWindow):
         self._cards: dict[str, ControllerCard] = {}
         self.setWindowTitle(f"{product_name()}")
         self.setWindowIcon(_app_icon())
-        self.resize(1100, 720)
-        self.setMinimumSize(900, 600)
+        self.setMinimumSize(540, 320)
+        available = self.screen().availableGeometry()
+        self.resize(min(1100, available.width() - 24), min(720, available.height() - 64))
 
         root = QWidget()
         self.tabs = QTabWidget()
@@ -1249,12 +1168,42 @@ class MainWindow(QMainWindow):
         self.tests_index = self.tabs.addTab(self.checks, "Tests")
         self.tabs.setTabVisible(self.tests_index, visible())
         self.tabs.addTab(ReportingPage(hub), "Reporting")
-        self.tabs.addTab(HelpPage(self._open_setup), "Help")
+        self.help_page = HelpPage(self._open_setup)
+        self.tabs.addTab(self.help_page, "Help")
         from .layout_editor import attach_layouts
         attach_layouts(hub)
         attach_sdl(self)
         self.tabs.currentChanged.connect(self._tab_changed)
-        self.setCentralWidget(self.tabs)
+        from .home import BasicHome
+        self.pages = QStackedWidget()
+        self.setCentralWidget(self.pages)
+        self.basic = BasicHome(self)
+        self.basic.set_light(hub.cfg.light_theme)
+        self.pages.addWidget(self.basic)
+        # Keep navigation reachable even when a legacy tools page needs scrolling.
+        self.tools = QWidget()
+        tools_layout = QVBoxLayout(self.tools)
+        tools_layout.setContentsMargins(8, 6, 8, 4)
+        bar = QHBoxLayout()
+        self.home_button = QPushButton("Back to Home")
+        self.home_button.clicked.connect(self._show_basic)
+        bar.addWidget(self.home_button)
+        bar.addStretch()
+        theme = QPushButton("Switch theme")
+        theme.clicked.connect(self._toggle_theme)
+        bar.addWidget(theme)
+        tools_layout.addLayout(bar)
+        self.tools_scroll = QScrollArea()
+        self.tools_scroll.setWidgetResizable(True)
+        self.tools_scroll.setWidget(self.tabs)
+        tools_layout.addWidget(self.tools_scroll)
+        self.pages.addWidget(self.tools)
+        self.basic.theme_requested.connect(self._toggle_theme)
+        self.basic.details_requested.connect(self._show_tools)
+        self.basic.help_requested.connect(lambda: self._show_tools(self.help_page))
+        self.basic.pair_requested.connect(self._show_pairing)
+        self.basic.studio_requested.connect(self._open_studio)
+        self.basic.inputs_requested.connect(lambda: self._open_studio(inputs=True))
         outer = QVBoxLayout(root)
         outer.setContentsMargins(18, 16, 18, 12)
         outer.setSpacing(10)
@@ -1271,13 +1220,16 @@ class MainWindow(QMainWindow):
         subtitle.setWordWrap(True)
         titles.addWidget(title)
         titles.addWidget(subtitle)
-        header.addLayout(titles)
-        header.addStretch(1)
+        header.addLayout(titles, 1)
+        self.studio_button = QPushButton("Controller studio")
+        self.studio_button.setObjectName("primary")
+        self.studio_button.clicked.connect(lambda: self._open_studio())
+        header.addWidget(self.studio_button)
         outer.addLayout(header)
         buttons = QHBoxLayout()
         self.pair_button = QPushButton("Pair controller")
         self.pair_button.setObjectName("primary")
-        self.pair_button.clicked.connect(lambda: (self.hardware.setCurrentIndex(0), self.tabs.setCurrentWidget(self.hardware)))
+        self.pair_button.clicked.connect(self._show_pairing)
         setup_button = QPushButton("Connection setup")
         setup_button.clicked.connect(self._open_setup)
         recal_button = QPushButton("Recalibrate")
@@ -1504,8 +1456,35 @@ class MainWindow(QMainWindow):
             settings().setValue("enabled", bool(enabled))
         self.tabs.setTabVisible(self.tests_index, visible())
 
+    def _toggle_theme(self):
+        cfg = self.hub.cfg
+        cfg.light_theme = not cfg.light_theme
+        apply_theme(QApplication.instance(), cfg.light_theme)
+        self.basic.set_light(cfg.light_theme)
+        if cfg.config_path is not None:
+            try:
+                save_config(cfg.config_path, cfg)
+            except OSError:
+                self.hub.set_banner("Theme changed for this session. Could not save preferences.")
+
+    def _show_basic(self):
+        self.basic.show_home()
+        self.pages.setCurrentWidget(self.basic)
+        self.basic.home.setFocus()
+
+    def _show_tools(self, page=None):
+        self.pages.setCurrentWidget(self.tools)
+        self.tabs.setCurrentWidget(page if page is not None else self.tabs.widget(0))
+        self.tools_scroll.horizontalScrollBar().setValue(0)
+        self.tools_scroll.verticalScrollBar().setValue(0)
+        self.home_button.setFocus()
+
+    def _show_pairing(self):
+        self.hardware.setCurrentIndex(0)
+        self._show_tools(self.hardware)
+
     def _open_settings(self) -> None:
-        self.tabs.setCurrentWidget(self.settings_host)
+        self._show_tools(self.settings_host)
 
     def _tab_changed(self, index):
         if self.tabs.widget(index) is self.settings_host and not self.settings_layout.count():
@@ -1516,6 +1495,26 @@ class MainWindow(QMainWindow):
         item = self.settings_layout.takeAt(0)
         if item:
             item.widget().deleteLater()
+
+    def open_mapping(self, address):
+        from .layout_editor import LayoutEditor
+        if not any(r["address"] == address and r["connected"] for r in self.hub.snapshot().controllers):
+            self.hub.set_banner("Reconnect the controller to edit its mapping.")
+            return
+        dialog = LayoutEditor(self.hub, address, self)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def _open_studio(self, address="", *, inputs=False):
+        from .studio import Studio
+        dialog = Studio(self.hub, self, address or None)
+        self._studio = dialog
+        dialog.test.setChecked(inputs)
+        try:
+            dialog.exec()
+        finally:
+            self._studio = None
+            dialog.deleteLater()
 
     def _open_setup(self) -> None:
         from joycon2link.ui.wizard import SetupWizard
@@ -1550,6 +1549,7 @@ class MainWindow(QMainWindow):
             self.banner.show()
         else:
             self.banner.hide()
+        self.basic.refresh(snap)
         self._sync_cards(snap.controllers)
         text = "\n".join(snap.log)
         if self.log.toPlainText() != text:
@@ -1568,8 +1568,13 @@ class MainWindow(QMainWindow):
             )
 
     def _frame_tick(self) -> None:
+        if getattr(self, "_studio", None) is not None:
+            return
         if not self._viewer_visible():
             self._frame_timer.stop()
+            return
+        if self.pages.currentWidget() is self.basic:
+            self.basic.frame_tick()
             return
         if self.tabs.currentIndex() != 0:
             return
@@ -1945,7 +1950,7 @@ def run_gui(hub: Hub, stop_event, *, start_worker=None, start_minimized: bool = 
     app.setStyle("Fusion")
     app.setQuitOnLastWindowClosed(False)
     app.setWindowIcon(_app_icon())
-    app.setStyleSheet(STYLESHEET)
+    apply_theme(app, hub.cfg.light_theme)
     window = MainWindow(hub, stop_event)
     needs_setup = not skip_setup and not hub.cfg.setup_complete
     if needs_setup:

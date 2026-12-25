@@ -15,6 +15,10 @@ MAX_HID_DEVICES = 8
 
 MICROSOFT_VID = 0x045E
 
+# Instance-id fragment for the Bluetooth HID service. A BT pad Windows has no
+# vendor entry for reports VID/PID 0000 and puts this in its path.
+BLUETOOTH_HID_SERVICE = "{00001124-0000-1000-8000-00805f9b34fb}"
+
 # Sony pads. 05c4 is also what a ViGEm DS4 claims, so the path check still applies.
 SONY_VID = 0x054C
 DS4_PIDS = {0x05C4, 0x09CC, 0x0BA0}
@@ -47,18 +51,92 @@ def parse_vidpid(text: str) -> tuple[int, int] | None:
         return None
 
 
+def _instance_from_path(path: str) -> str:
+    """`\\\\?\\HID#VID_054C&PID_05C4&REV_0100#2&3cfa6a1&1&0000#{guid}` -> device instance id."""
+
+    body = path.replace("/", "\\")
+    body = body.lstrip("\\")
+    if body.startswith("?\\"):
+        body = body[2:]
+    parts = body.split("#")
+    if len(parts) < 3:
+        return ""
+    return "\\".join(parts[:3])
+
+
+_vigem_cache: dict[str, bool] = {}
+
+
+def _ancestor_is_vigem(instance: str) -> bool:
+    """Walk the PnP parent chain and report whether a ViGEmBus device drives it.
+
+    Measured on the person's machine: the virtual DualShock 4 that ViGEmBus
+    exports has the instance id
+    HID\\VID_054C&PID_05C4&REV_0100\\2&3cfa6a1&1&0000 - what a real pad looks
+    like, so no marker in the path itself gives it away. Its ancestor chain is
+    HID -> USB\\VID_054C&PID_05C4&REV_0100 -> ROOT\\SYSTEM\\0001, and that
+    last node's service is ViGEmBus. Reading the path was never enough.
+    """
+
+    if not instance:
+        return False
+    cached = _vigem_cache.get(instance)
+    if cached is not None:
+        return cached
+    result = False
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        cm = ctypes.WinDLL("cfgmgr32")
+        cm.CM_Locate_DevNodeW.restype = wintypes.ULONG
+        cm.CM_Locate_DevNodeW.argtypes = [
+            ctypes.POINTER(wintypes.ULONG), wintypes.LPCWSTR, wintypes.ULONG]
+        cm.CM_Get_Parent.restype = wintypes.ULONG
+        cm.CM_Get_Parent.argtypes = [
+            ctypes.POINTER(wintypes.ULONG), wintypes.ULONG, wintypes.ULONG]
+        cm.CM_Get_DevNode_Registry_PropertyW.restype = wintypes.ULONG
+        cm.CM_Get_DevNode_Registry_PropertyW.argtypes = [
+            wintypes.ULONG, wintypes.ULONG, ctypes.POINTER(wintypes.ULONG),
+            wintypes.LPVOID, ctypes.POINTER(wintypes.ULONG), wintypes.ULONG]
+        node = wintypes.ULONG(0)
+        if cm.CM_Locate_DevNodeW(ctypes.byref(node), instance, 0) != 0:
+            result = False
+        else:
+            for _ in range(8):
+                # CM_DRP_SERVICE (0x05) names the driver: ViGEmBus on the bus node.
+                buf = ctypes.create_unicode_buffer(256)
+                size = wintypes.ULONG(512)
+                rc = cm.CM_Get_DevNode_Registry_PropertyW(
+                    node, 0x05, None, ctypes.byref(buf), ctypes.byref(size), 0)
+                if rc == 0 and "vigem" in buf.value.lower():
+                    result = True
+                    break
+                parent = wintypes.ULONG(0)
+                if cm.CM_Get_Parent(ctypes.byref(parent), node, 0) != 0:
+                    break
+                node = parent
+    except Exception:
+        result = False
+    if result:
+        _vigem_cache[instance] = True
+    return result
+
+
 def is_virtual_instance(path: str) -> bool:
     """True when this HID node is a virtual bus device, not a physical pad.
 
-    hidapi's path is the device instance. ViGEm's parent is ROOT\\ViGEmBus.
-    The HID interface itself usually contains `vigem`, `root#`, or the
-    XInput collection `&ig_`. A physical DualShock or Pro path uses `mi_`
-    or a bare collection and does not contain those markers.
+    Two checks, because the second one is the one that actually fires for the
+    virtual DualShock 4: a marker in the path (XInput `&ig_`, ViGEmBus, ROOT),
+    and then the PnP ancestry walk, since ViGEm's DS4 instance id looks like a
+    physical pad's.
     """
 
     text = path.replace("/", "\\").lower()
     markers = ("vigem", "nefarius", "root\\", "root#", "&ig_", "\\ig_")
-    return any(marker in text for marker in markers)
+    if any(marker in text for marker in markers):
+        return True
+    return _ancestor_is_vigem(_instance_from_path(path))
 
 
 def admit_hid(
@@ -84,6 +162,15 @@ def admit_hid(
     if vendor == NINTENDO_VID and product in NINTENDO_PIDS:
         return True, ""
     if vendor in THIRD_PARTY_VIDS:
+        return True, ""
+    # A Bluetooth HID pad that Windows has no vendor entry for enumerates as
+    # 0000:0000 over the Bluetooth HID service, whatever the real maker. PDP and
+    # several other third-party pads land here, and refusing the null id dropped
+    # them entirely - the pad paired in Windows and then never appeared in UCL.
+    # The virtual-pad and Microsoft checks above already ran, so this cannot
+    # re-open a ViGEm device, and the caller has already filtered to gamepad
+    # usage collections.
+    if vendor == 0 and product == 0 and BLUETOOTH_HID_SERVICE in path.lower():
         return True, ""
     return False, "not on the HID allow list"
 

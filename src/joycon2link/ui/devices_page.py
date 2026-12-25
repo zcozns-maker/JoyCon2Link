@@ -13,18 +13,77 @@ from joycon2link.devices import devices, forget
 from joycon2link.ble.address import guard_key
 
 
-def windows_call(endpoint=None):
+SCAN_MS = 25000
+
+# Windows DevicePairingResultStatus. Named so a failure reads as a cause rather
+# than a bare number - "failed (19)" told us nothing useful for a whole session.
+PAIR_STATUS = {
+    1: "the device is not ready to pair",
+    2: "the device is not paired",
+    4: "the device rejected the connection",
+    5: "too many connections on the radio",
+    6: "hardware failure",
+    7: "authentication timed out - put the pad back into pairing mode",
+    8: "authentication not allowed",
+    9: "authentication failed",
+    10: "no supported profiles on this device",
+    11: "the required protection level could not be met",
+    12: "access denied - close Windows Settings > Bluetooth and try again",
+    13: "invalid ceremony data",
+    14: "pairing was cancelled",
+    15: "another pairing is already in progress",
+    16: "no pairing handler is registered",
+    17: "the pairing handler rejected the request",
+    18: "Windows already has an association for this device - use Forget first",
+    19: "Windows reported a general failure - retry with the pad in pairing mode",
+}
+
+
+def windows_call(endpoint=None, emit=None):
+    """Pair one selected endpoint, or scan for devices that are not yet paired.
+
+    The scan has to keep a watcher running for the length of the controller's
+    pairing window. An enumeration snapshot (DeviceInformation::FindAllAsync)
+    only returns already-cached endpoints, so a pad that was just put into
+    pairing mode is missing from it and the dropdown stays empty until the
+    window closes. discover_live starts a real inquiry and reports each device
+    as it arrives, which is what lets the user pick it in time.
+    """
     dll = c.CDLL(str(resource_root() / "native" / "jc2l_gamepads.dll"))
     if endpoint:
         dll.pair_selected.argtypes = [c.c_wchar_p]
         code = dll.pair_selected(endpoint)
         if code:
-            return [], f"Windows pairing failed ({code}). Check pairing mode and retry."
+            why = PAIR_STATUS.get(code, "unknown error")
+            return [], f"Windows pairing failed ({code}: {why}). For PIN pairing, use Windows Bluetooth settings."
         return [], "Windows paired the device. Press a button to start input."
     result = {}
     report = c.CFUNCTYPE(None, c.c_wchar_p, c.c_wchar_p, c.c_int)
-    dll.discover.argtypes = [report]
-    count = dll.discover(report(lambda key, label, le: result.update({key: (label, le)})))
+
+    def collect(key, label, le):
+        if not key:
+            return
+        if not label:
+            result.pop(key, None)
+            if emit is not None:
+                emit(None, key)
+            return
+        if result.get(key) == (label, le):
+            return
+        result[key] = (label, le)
+        if emit is not None:
+            emit(label + (" • BLE" if le else " • Bluetooth"), key)
+
+    handler = report(collect)
+    live = getattr(dll, "discover_live", None)
+    if live is not None:
+        live.argtypes = [report, c.POINTER(c.c_long), c.c_uint]
+        cancel = c.c_long(0)
+        count = live(handler, c.byref(cancel), SCAN_MS)
+    else:
+        # Older DLL without the watcher: nothing to discover, but still usable.
+        dll.discover.argtypes = [report]
+        count = dll.discover(handler)
     if count <= 0:
         return [], "No Windows Bluetooth radio responded. Dedicated WinUSB adapters are separate."
     rows = [(label + (" • BLE" if le else " • Bluetooth"), key) for key,(label,le) in result.items()]
@@ -33,8 +92,9 @@ def windows_call(endpoint=None):
 
 
 def pairing_job(out, endpoint):
+    emit = (lambda label, key: out.put(([(label, key)], None))) if endpoint is None else None
     try:
-        out.put(windows_call(endpoint))
+        out.put(windows_call(endpoint, emit))
     except Exception as exc:
         out.put(([], f"Bluetooth pairing is unavailable ({type(exc).__name__})."))
 
@@ -121,6 +181,8 @@ class DevicesPage(QWidget):
         if endpoint and QMessageBox.question(self, "Pair device", f"Pair {self.options.currentText()} with Windows?",
                                              QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
+        # A late scan completion must never overwrite a pairing result.
+        self.results = Queue()
         self.options.clear()
         self.scan.setEnabled(False)
         self.pair.setEnabled(False)
@@ -128,16 +190,27 @@ class DevicesPage(QWidget):
         Thread(target=pairing_job, args=(self.results, endpoint), daemon=True).start()
 
     def refresh(self):
-        try:
-            rows, message = self.results.get_nowait()
-        except Empty:
-            pass
-        else:
-            self.message.setText(message)
+        # A scan streams rows in as devices are found, so drain everything that
+        # arrived since the last tick. A message of None marks an incremental
+        # row and leaves the "scanning" hint in place.
+        while True:
+            try:
+                rows, message = self.results.get_nowait()
+            except Empty:
+                break
+            if message is not None:
+                self.message.setText(message)
+                self.scan.setEnabled(True)
             for label, key in rows:
-                self.options.addItem(label, key)
-            self.scan.setEnabled(True)
-            self.pair.setEnabled(bool(rows))
+                index = self.options.findData(key)
+                if label is None:
+                    if index >= 0:
+                        self.options.removeItem(index)
+                elif index >= 0:
+                    self.options.setItemText(index, label)
+                else:
+                    self.options.addItem(label, key)
+            self.pair.setEnabled(self.options.count() > 0)
         self.restore.setVisible(bool(self.hub.cfg.ignored_devices))
         self.sdl_status.setText(getattr(self.hub, "sdl_status", ""))
         blocked = sorted(self.hub.cfg.ignored_devices)

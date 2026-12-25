@@ -295,6 +295,48 @@ def test_bond_confirmation_never_passes_keywords_to_the_loop(monkeypatch, caplog
     assert 'unexpected keyword argument' not in text, text
     assert 'bond confirmed by advert' in text, text
 
+def test_winrt_window_keeps_boundary_gap_and_ignores_command_replies(monkeypatch):
+    from joycon2link.ble import winrt_radio as radio
+    clock = iter([1., 1.015, 1.030, 1.090])
+    monkeypatch.setattr(radio, "time", NS(monotonic=lambda: next(clock)))
+    window = radio._ReportWindow()
+    window.record(bytes(63))
+    window.record(bytes([0x15, 0, 0, 0]))
+    window.record(bytes(63))
+    window.record(bytes(63))
+    sizes, stats = window.drain()
+    assert sizes == {63: 3, 4: 1}
+    assert stats == "gaps=2 mean_ms=15.00 p99_ms=15.00 max_ms=15.00"
+    window.record(bytes(63))
+    assert window.drain()[1] == "gaps=1 mean_ms=60.00 p99_ms=60.00 max_ms=60.00"
+    assert window.drain() == ({}, "gaps=0")
+
+
+def test_interval_samples_do_not_cross_sessions():
+    hub = Hub(AppConfig(backend="winrt"))
+    def connect():
+        hub.attach("pad", Model.LEFT, interval_ms=60, source="winrt", latency=None,
+                   supervision_ms=None, dle_tx_octets=None, mtu=None)
+        return hub.controllers["pad"].timing
+    first = connect()
+    hub.update_winrt_interval("pad", first, 15)
+    hub.update_winrt_interval("pad", first, None)
+    assert hub.controllers["pad"].interval_ms == 15
+    hub.detach("pad", "test")
+    second = connect()
+    hub.update_winrt_interval("pad", first, 30)
+    assert hub.controllers["pad"].interval_ms == 60
+    hub.update_winrt_interval("pad", second, 7.5)
+    assert hub.controllers["pad"].interval_ms == 7.5
+
+
+def test_same_timestamp_at_cadence_boundary():
+    from joycon2link.hub import CADENCE_EVERY
+    hub = Hub(AppConfig())
+    for i in range(CADENCE_EVERY):
+        hub._note_cadence("pad", 1.)
+    assert hub._cadence_seen["pad"] == CADENCE_EVERY
+
 
 def test_winrt_vibration_discovery_and_stop(monkeypatch):
     from joycon2link.ble import winrt_radio as radio

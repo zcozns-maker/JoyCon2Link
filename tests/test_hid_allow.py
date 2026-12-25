@@ -118,3 +118,47 @@ def test_output_refuses_a_vigem_identity_and_caps_the_rest():
     assert "045e:028e:01" not in created
     assert not any("vigem" in label for label in created)
     assert len(created) == MAX_HID_DEVICES
+
+
+# --- Bluetooth pads Windows has no vendor entry for (PDP and friends) -------
+
+BT_HID_PDP = (
+    r"\?\hid#{00001124-0000-1000-8000-00805f9b34fb}_vid&00020000_pid&0000"
+    r"#b&17330787&a&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}"
+)
+
+
+def test_bluetooth_pad_with_null_vid_pid_is_admitted():
+    """A PDP pairs in Windows then never appeared: 0000/0000 was refused."""
+
+    allowed, reason = admit_hid(0, 0, BT_HID_PDP)
+    assert allowed, reason
+
+
+def test_null_vid_pid_still_refuses_vigem_and_stray_paths():
+    """The 0000/0000 allowance must not re-open virtual pads or unknown nodes."""
+
+    assert admit_hid(0, 0, VIGEM_X360)[0] is False
+    assert admit_hid(0, 0, VIGEM_DS4)[0] is False
+    assert admit_hid(0, 0, r"\?\hid#vid_0000&pid_0000#not-bluetooth")[0] is False
+
+
+# --- one card per pad, not one per enumeration -----------------------------
+
+
+def test_serialless_pad_keeps_one_identity_across_replugs():
+    """One DS4 became four cards because the path was used as the identity."""
+
+    paths = [
+        r"\?\hid#vid_054c&pid_05c4&rev_0100#2&19f70f5e&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}",
+        r"\?\hid#vid_054c&pid_05c4&rev_0100#2&2cb0c003&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}",
+        r"\?\hid#vid_054c&pid_05c4&rev_0100#2&3cfa6a1&1&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}",
+    ]
+    idents = {_dev(path, 0x054C, 0x05C4, "", "Wireless Controller").ident for path in paths}
+    assert len(idents) == 1
+
+
+def test_distinct_serials_still_distinguish_two_units():
+    first = _dev("a", 0x054C, 0x09CC, "dc0c2df9055d", "Wireless Controller").ident
+    second = _dev("b", 0x054C, 0x09CC, "aabbccddeeff", "Wireless Controller").ident
+    assert first != second

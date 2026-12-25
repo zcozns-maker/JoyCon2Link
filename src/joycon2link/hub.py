@@ -770,8 +770,33 @@ class Hub:
             elif not level and previous and previous[0]:
                 self._feedback_one(address, "rumble", 0)
 
+    def assign_direct_slot(self, slot, address, session):
+        """Reserve an extra Eglantine player by device identity for this session."""
+        with self._lock:
+            if (session is not self.direct or getattr(session, "target", None) != "Eglantine"
+                    or slot not in (1, 2, 3)):
+                raise ValueError("Start Eglantine Direct and select a player again.")
+            old = next((a for a, n in session.slots.items() if n == slot), None)
+            if address:
+                live = self.controllers.get(address)
+                if not live or not live.connected or live.model not in (Model.PRO, Model.GAMECUBE):
+                    raise ValueError("Select a connected full controller.")
+                if address == old:
+                    return
+                if address == self.direct_source or address in session.slots:
+                    raise ValueError("This controller already has a player. Free that slot first.")
+                if time.monotonic() >= session.multi_until:
+                    raise ValueError("Connect P1 to the Preview 11 Eglantine build first.")
+            if old:
+                session.release_slot(slot)
+                del session.slots[old]
+            if address:
+                session.slots[address] = slot
+
     def select_direct_source(self, address):
         with self._lock:
+            if address and address in getattr(self.direct, "slots", {}):
+                raise ValueError("Free this controller's multiplayer slot first.")
             if address == self.direct_source:
                 return
             if address:
@@ -924,14 +949,24 @@ class Hub:
                 return None
             return (median * 1000.0, 1.0 / median, self._cadence_seen.get(address, 0))
 
+    def update_winrt_interval(self, address, session, interval_ms):
+        """A late sample from a previous connection must not update its replacement."""
+        with self._lock:
+            live = self.controllers.get(address)
+            if (live and live.connected and live.source == "winrt" and live.timing is session
+                    and interval_ms is not None):
+                live.interval_ms = interval_ms
+
     def _note_cadence(self, address: str, host_time: float) -> None:
         """One cheap line per report; the arithmetic runs once per CADENCE_EVERY."""
 
         with self._lock:
             last = self._cadence_last.get(address)
             self._cadence_last[address] = host_time
+            deltas = self._cadence.get(address)
             if last is not None and host_time > last:
-                deltas = self._cadence.setdefault(address, deque(maxlen=512))
+                if deltas is None:
+                    deltas = self._cadence[address] = deque(maxlen=512)
                 deltas.append(host_time - last)
             seen = self._cadence_seen.get(address, 0) + 1
             self._cadence_seen[address] = seen
@@ -1049,7 +1084,9 @@ class Hub:
             if live is None:
                 return
             direct = self.direct
-            if direct is not None and self.direct_source == address:
+            if address in getattr(direct, "slots", {}):
+                direct.release_slot(direct.slots[address])
+            elif direct is not None and self.direct_source == address:
                 for side in (0,1):
                     direct.send(side, connected=False)
             elif not self.direct_source and direct is not None and live.connected and live.model in (Model.LEFT, Model.RIGHT):
@@ -1081,6 +1118,10 @@ class Hub:
             live.mouse_held.clear()
             live.timing = TimingWindow()
             live.detail = reason
+            if live.source == "hid":
+                live.link_state = reason
+                live.last_touches = ()
+                live.last_triggers = (0.0, 0.0)
             if live.source == "usb":
                 self.controllers.pop(address, None)
                 for cache in (self._cadence, self._cadence_seen, self._cadence_last, self._solo_hold):
@@ -1169,9 +1210,28 @@ class Hub:
                 live.last_activity = self.clock()
             live.has_input = True
             direct = self.direct
-            if direct is not None and self.direct_source == address and live.model in (Model.PRO, Model.GAMECUBE):
+            calibration = {}
+            if report.accel is not None and report.gyro is not None:
+                accel_g = tuple(v / self._motion.accel_lsb_per_g for v in report.accel)
+                gyro_dps = tuple(
+                    v * self._motion.gyro_dps_per_lsb * self._motion.gyro_gain
+                    for v in report.gyro
+                )
+                live.raw_gyro_dps = gyro_dps
+                corrected = live.gyro.correct(gyro_dps)
+                # Keep the Direct body axes. DSU orientation is applied separately below.
+                if (getattr(direct, "target", None) == "Eglantine" and live.gyro.ready
+                        and time.monotonic() < getattr(direct, "multi_until", 0.0)):
+                    calibration["physical_motion"] = MotionSample(accel_g, *corrected)
+            if address in getattr(direct, "slots", {}):
+                direct.poll()
+                if time.monotonic() < direct.multi_until:
+                    direct.send(0, live.last_buttons, live.last_left, slot=direct.slots[address])
+                    direct.send(1, live.last_buttons, live.last_right, report.accel, report.gyro, **calibration,
+                                slot=direct.slots[address])
+            elif direct is not None and self.direct_source == address and live.model in (Model.PRO, Model.GAMECUBE):
                 direct.send(0, live.last_buttons, live.last_left)
-                direct.send(1, live.last_buttons, live.last_right, report.accel, report.gyro)
+                direct.send(1, live.last_buttons, live.last_right, report.accel, report.gyro, **calibration)
             elif direct is not None and not self.direct_source and live.model in (Model.LEFT, Model.RIGHT):
                 right = live.model is Model.RIGHT
                 focus = self.focus
@@ -1186,16 +1246,9 @@ class Hub:
                 else:
                     direct.send(
                         int(right), buttons, live.last_right if right else live.last_left,
-                        report.accel, report.gyro,
+                        report.accel, report.gyro, **calibration,
                     )
             if report.accel is not None and report.gyro is not None:
-                accel_g = tuple(v / self._motion.accel_lsb_per_g for v in report.accel)
-                gyro_dps = tuple(
-                    v * self._motion.gyro_dps_per_lsb * self._motion.gyro_gain
-                    for v in report.gyro
-                )
-                live.raw_gyro_dps = gyro_dps
-                corrected = live.gyro.correct(gyro_dps)
                 wire = convert_scaled(
                     accel_g, corrected, self._motion, sideways_quarter=self._quarter_for_locked(live)
                 )
@@ -1819,7 +1872,11 @@ class Hub:
             if self.direct is not None:
                 if getattr(self.direct,"target","Lichii") in ("Eden","Eglantine"):
                     self.direct.poll()
-                if self.direct_source == address and model in (Model.PRO, Model.GAMECUBE):
+                if address in getattr(self.direct, "slots", {}) and model in (Model.PRO, Model.GAMECUBE):
+                    self.direct.send_pad(live.last_buttons, live.last_left, live.last_right,
+                                         live.last_triggers, motion if motion_available is not False else None,
+                                         slot=self.direct.slots[address])
+                elif self.direct_source == address and model in (Model.PRO, Model.GAMECUBE):
                     self.direct.send_pad(live.last_buttons, live.last_left, live.last_right, live.last_triggers,
                                          motion if motion_available is not False else None)
                 elif not self.direct_source and model in (Model.LEFT,Model.RIGHT):
@@ -1872,7 +1929,7 @@ class Hub:
             self.set_banner(message)
             return message
         message = hidhide_set(path, enabled)
-        if enabled and ("not installed" in message or "Windows driver" in message or "did not" in message):
+        if "did not" in message or (enabled and ("not installed" in message or "Windows driver" in message)):
             self.set_banner(message)
             self.note(message)
             return message
@@ -2056,7 +2113,8 @@ class Hub:
 
     def _friendly(self, live: LiveController) -> str:
         if live.product_name:
-            return live.product_name
+            from joycon2link.pad_names import pad_label
+            return pad_label(live.product_name, live.vendor, live.product, live.kind)
         if live.vendor == 0x0E6F:
             return "PDP Pro-style"
         if live.model is Model.LEFT:

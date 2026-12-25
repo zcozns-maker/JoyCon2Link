@@ -394,6 +394,7 @@ def test_viewer_hides_mode_on_other_pads_and_pauses_offscreen():
     _attach(hub, "aa:bb:cc:dd:ee:01", Model.RIGHT)
     stop = threading.Event()
     window = MainWindow(hub, stop)
+    window._show_tools()
     window.resize(1100, 700)
     window.show()
     app.processEvents()

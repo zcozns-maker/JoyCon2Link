@@ -6,6 +6,7 @@ from ctypes.util import find_library
 from hashlib import sha256
 import logging
 import math
+import ntpath
 import os
 from pathlib import Path
 import sys
@@ -14,6 +15,7 @@ import time
 from joycon2link.config import resource_root
 from joycon2link.devices import remember_pad
 from joycon2link.input.routes import owner
+from joycon2link.pad_names import pad_label
 from joycon2link.protocol.report import Button
 from joycon2link.protocol.ids import Model
 from joycon2link.protocol.motion import MotionSample
@@ -144,10 +146,16 @@ class SDLReader:
             if (i not in present or key in cfg.ignored_devices
                     or not eligible(cfg, vid, pid, path, name)):
                 self.drop(i)
-        for i in present:
+        # Different SDL backends can report the same endpoint with different
+        # instance IDs and serials. Preserve the existing reader across scans.
+        normalize = ntpath.normcase if sys.platform == "win32" else os.path.normcase
+        claimed = {normalize(entry[4]) for entry in self.pads.values()}
+        for i in sorted(present):
             if i in self.pads or api.IsJoystickVirtual(i) or len(self.pads) >= 8:
                 continue
             path = (api.GetGamepadPathForID(i) or b"").decode(errors="replace")
+            if not path or normalize(path) in claimed:
+                continue
             name = (api.GetGamepadNameForID(i) or b"Gamepad").decode(errors="replace")
             vid, pid = api.GetGamepadVendorForID(i), api.GetGamepadProductForID(i)
             if not eligible(cfg, vid, pid, path, name):
@@ -157,6 +165,7 @@ class SDLReader:
                 continue
             # Steam already maps this input. Do not mirror it back to a virtual pad.
             if api.GetGamepadSteamHandle(pad):
+                claimed.add(normalize(path))
                 api.CloseGamepad(pad)
                 continue
             uid = api.GetGamepadSerial(pad) or path.lower().encode()
@@ -166,7 +175,8 @@ class SDLReader:
                 continue
             imu = all(api.SetGamepadSensorEnabled(pad, sensor, True) for sensor in (1, 2))
             self.pads[i] = pad, key, vid, pid, path, name, imu
-            remember_pad(self.hub, key, name)
+            claimed.add(normalize(path))
+            remember_pad(self.hub, key, pad_label(name, vid, pid))
         self.hub.sdl_status = f"SDL3 ready • {len(self.pads)} additional pads. Raw HID and Xbox stay on their own paths."
 
     def pump(self):

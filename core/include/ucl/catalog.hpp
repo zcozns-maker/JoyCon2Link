@@ -1,13 +1,100 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include <algorithm>
+#include <initializer_list>
 #include <istream>
+#include <iterator>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace ucl::catalog {
+namespace detail {
+inline bool digits(std::string_view s) {
+    return !s.empty() && s.find_first_not_of("0123456789") == s.npos;
+}
+
+inline bool binding(std::string_view s) {
+    if (s.empty()) return false;
+    if (s.front() == 'b') return digits(s.substr(1));
+    if (s.front() == 'h') {
+        const auto dot = s.find('.');
+        if (dot == s.npos || !digits(s.substr(1, dot-1))) return false;
+        const auto mask = s.substr(dot+1);
+        return digits(mask) && ((mask.size() == 1 && mask != "0") ||
+                               (mask.size() == 2 && mask.front() == '1' && mask.back() <= '5'));
+    }
+    if (s.front() == '+' || s.front() == '-') s.remove_prefix(1);
+    if (s.empty() || s.front() != 'a') return false;
+    if (s.back() == '~') s.remove_suffix(1);
+    return digits(s.substr(1));
+}
+} // namespace detail
+
 struct Mapping {
     std::string guid, name, platform, hardware_id, line;
+
+    // Logical SDL controls only. These views point to literals, not line.
+    std::set<std::string_view> controls() const {
+        static constexpr std::string_view keys[] = {
+            "leftx", "lefty", "rightx", "righty", "a", "b", "x", "y",
+            "leftshoulder", "rightshoulder", "lefttrigger", "righttrigger",
+            "leftstick", "rightstick", "dpup", "dpright", "dpdown", "dpleft",
+            "guide", "start", "back", "touchpad", "paddle1", "paddle2", "paddle3",
+            "paddle4", "misc1", "misc2", "misc3", "misc4", "misc5", "misc6"
+        };
+        std::set<std::string_view> result, positive, negative;
+        std::string_view rest(line);
+        for (int i = 0; i < 2; ++i) {
+            const auto comma = rest.find(',');
+            if (comma == rest.npos) return {};
+            rest.remove_prefix(comma+1);
+        }
+        while (!rest.empty()) {
+            const auto comma = rest.find(',');
+            const auto part = rest.substr(0, comma);
+            rest.remove_prefix(comma == rest.npos ? rest.size() : comma+1);
+            const auto colon = part.find(':');
+            if (!colon || colon == part.npos || !detail::binding(part.substr(colon+1))) continue;
+            auto key = part.substr(0, colon);
+            const auto sign = key.front();
+            const bool half = sign == '+' || sign == '-';
+            if (half) key.remove_prefix(1);
+            const auto found = std::find(std::begin(keys), std::end(keys), key);
+            if (found == std::end(keys)) continue;
+            if (!half) result.insert(*found);
+            else if (key == "leftx" || key == "lefty" || key == "rightx" || key == "righty") {
+                (sign == '+' ? positive : negative).insert(*found);
+                if (positive.count(key) && negative.count(key)) result.insert(*found);
+            }
+        }
+        return result;
+    }
+
+    bool has_control(std::string_view key) const { return controls().count(key) != 0; }
+
+    // The source of a trigger or stick axis can be a digital button.
+    std::vector<std::string_view> features() const {
+        const auto bound = controls();
+        std::vector<std::string_view> result;
+        const auto group = [&](std::string_view name, std::initializer_list<std::string_view> required) {
+            for (const auto key : required) if (!bound.count(key)) return;
+            result.push_back(name);
+        };
+        group("Face buttons", {"a", "b", "x", "y"});
+        group("D-pad", {"dpup", "dpright", "dpdown", "dpleft"});
+        group("Left stick axes", {"leftx", "lefty"});
+        group("Right stick axes", {"rightx", "righty"});
+        group("Stick clicks", {"leftstick", "rightstick"});
+        group("Triggers", {"lefttrigger", "righttrigger"});
+        group("Shoulders", {"leftshoulder", "rightshoulder"});
+        group("Guide button", {"guide"});
+        group("Touchpad button", {"touchpad"});
+        if (bound.count("paddle1") || bound.count("paddle2") || bound.count("paddle3") ||
+            bound.count("paddle4")) result.push_back("Paddles");
+        return result;
+    }
 };
 
 // Only decode known SDL bus layouts with unambiguous, nonzero VID and PID.

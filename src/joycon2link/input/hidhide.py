@@ -70,9 +70,9 @@ def hidhide_set(device_path: str, hide: bool, exe: str | None = None) -> str:
     hidden = hidden_subprocess_kwargs()
     try:
         for args in hidhide_plan(exe or program_exe(), device_path, hide=hide):
-            subprocess.run([str(cli), *args], check=False, timeout=5, capture_output=True, **hidden)
+            subprocess.run([str(cli), *args], check=True, timeout=5, capture_output=True, **hidden)
     except (OSError, subprocess.SubprocessError) as exc:
-        return f"HidHide did not change {device_path} ({exc}). The physical pad stays as it was."
+        return f"HidHide did not finish ({exc}). Check device visibility in HidHide."
     if hide:
         return f"HidHide is hiding {device_path} from other programs. This app stays on the allow list."
     return f"HidHide is no longer hiding {device_path}."
@@ -81,6 +81,8 @@ def hidhide_set(device_path: str, hide: bool, exe: str | None = None) -> str:
 def hidhide_cloak(device_paths: list[str]) -> str:
     """Ask HidHide to hide these device paths. Never raises."""
 
+    if not device_paths or any(not path.strip() for path in device_paths):
+        return "HidHide did not run. Select a device to hide."
     cli = hidhide_cli()
     if cli is None:
         return hidhide_status()
@@ -90,17 +92,16 @@ def hidhide_cloak(device_paths: list[str]) -> str:
 
     hidden = hidden_subprocess_kwargs()
     try:
-        subprocess.run([str(cli), "--cloak-on"], check=False, timeout=5, capture_output=True, **hidden)
+        subprocess.run([str(cli), "--app-reg", program_exe()], check=True, timeout=5, capture_output=True, **hidden)
         for path in device_paths:
             subprocess.run(
                 [str(cli), "--dev-hide", path],
-                check=False,
+                check=True,
                 timeout=5,
                 capture_output=True,
                 **hidden,
             )
+        subprocess.run([str(cli), "--cloak-on"], check=True, timeout=5, capture_output=True, **hidden)
     except (OSError, subprocess.SubprocessError) as exc:
-        return f"HidHide did not hide the pad ({exc}). The physical device stays visible."
-    if not device_paths:
-        return "HidHide cloak is on. No device path was passed."
+        return f"HidHide did not finish ({exc}). Check device visibility in HidHide."
     return f"Asked HidHide to hide {len(device_paths)} device path(s)."

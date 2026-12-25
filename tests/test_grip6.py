@@ -2,6 +2,7 @@
 
 import json
 import os
+from pathlib import Path
 import time
 
 from joycon2link.config import AppConfig, load_config
@@ -45,7 +46,7 @@ class FakeSystem:
 
 
 def manager(tmp_path, system=None, **kw):
-    cfg = kw.pop("cfg", None) or AppConfig()
+    cfg = kw.pop("cfg", None) or AppConfig(hide_joycons=True)
     system = system or FakeSystem(tmp_path / "state")
     m = HidHideManager(cfg, runner=system, elevated=kw.pop("elevated", False), platform="win32",
                        exe=r"C:\JC2L\JoyCon2Link.exe", base=tmp_path / "state",
@@ -61,9 +62,18 @@ def test_joycon_instance_paths_match_only_switch2_controllers():
     assert not is_joycon_instance("")
 
 
-def test_defaults_hide_on_and_pad_auto():
+def test_fresh_config_shares_controllers_and_keeps_pad_auto(tmp_path):
     cfg = AppConfig()
-    assert cfg.hide_joycons is True
+    assert cfg.hide_joycons is False
+    assert load_config(tmp_path / "missing.toml").hide_joycons is False
+    template = Path(__file__).resolve().parents[1] / "joycon2link.toml"
+    assert load_config(template).hide_joycons is False
+    m, system = manager(tmp_path, cfg=cfg, steam=lambda: True)
+    m.startup()
+    m.schedule_apply(Model.LEFT)
+    assert not m.release_vendor(0x2067)
+    m.shutdown()
+    assert not system.calls and not m.applied
     assert cfg.virtual_with_direct == "auto"
     assert cfg.direct_virtual is False
 
@@ -85,6 +95,11 @@ def test_config_round_trip_and_legacy_direct_virtual(tmp_path):
     assert load_config(old).virtual_with_direct == "auto"
     old.write_text("[hid]\n", encoding="utf-8")
     assert load_config(old).hide_joycons is True
+    for value in (True, False):
+        old.write_text(dump_config(AppConfig(hide_joycons=value)), encoding="utf-8")
+        assert load_config(old).hide_joycons is value
+    old.write_text('[hid]\nhide_joycons = "false"\n', encoding="utf-8")
+    assert load_config(old).hide_joycons is False
 
 
 def test_apply_through_the_task_hides_and_reports(tmp_path):
@@ -237,12 +252,12 @@ def test_settings_page_hide_toggle_and_pad_mode(tmp_path):
     hub.cloak = Cloak()
     page = SettingsPage(hub, Owner())
     assert page.hide_joycons.text() == "Hide Joy-Cons from other apps (Steam-friendly)"
-    assert page.hide_joycons.isChecked()
+    assert not page.hide_joycons.isChecked()
     assert page.virtual_mode.currentData() == "auto"
     assert "setup needed" in page.hide_status.text()
-    page.hide_joycons.setChecked(False)
+    page.hide_joycons.setChecked(True)
     page.virtual_mode.setCurrentIndex(page.virtual_mode.findData("on"))
     page._save()
-    assert hub.cloak.enabled == [False]
+    assert hub.cloak.enabled == [True]
     back = load_config(cfg.config_path)
-    assert back.hide_joycons is False and back.virtual_with_direct == "on" and back.direct_virtual is True
+    assert back.hide_joycons is True and back.virtual_with_direct == "on" and back.direct_virtual is True

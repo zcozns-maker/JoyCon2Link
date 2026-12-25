@@ -49,15 +49,33 @@ class AutoOutput:
 
     def choose_source(self):
         hub = self.page.hub
-        choices = {"Joy-Con hands": ""}
+        session = hub.direct
+        slot = 0
+        if self.page.emulator.currentText() == "Eglantine" and getattr(session, "target", "") == "Eglantine":
+            labels = {r["address"]: r["label"] for r in hub.snapshot().controllers if r["connected"]}
+            players = ["P1 - " + (labels.get(hub.direct_source, "Disconnected") if hub.direct_source else "Joy-Con hands")]
+            assigned = {n: labels.get(a, "Disconnected") for a, n in session.slots.items()}
+            players.extend(f"P{i+1} - {assigned.get(i, 'Free')}" for i in range(1, 4))
+            player, ok = QInputDialog.getItem(self.page, "Eglantine Direct",
+                "P2-P4 require Preview 11. Assignments last until Direct stops.", players, 0, False)
+            if not ok:
+                return
+            slot = players.index(player)
+        choices = {"Free this slot" if slot else "Joy-Con hands": ""}
         for r in hub.snapshot().controllers:
             if r["connected"] and r["model"] in ("pro","gamecube"):
                 choices[f"{len(choices)}. {r['label']}"] = r["address"]
-        name, ok = QInputDialog.getItem(self.page, "Direct input", "One full pad replaces both hands until changed or restarted.",
-                                        list(choices), list(choices.values()).index(hub.direct_source)
-                                        if hub.direct_source in choices.values() else 0, False)
+        current = next((a for a, n in session.slots.items() if n == slot), "") if slot else hub.direct_source
+        prompt = (f"Bind UCL Direct P{slot+1} in Eglantine." if slot else
+                  "One full pad replaces both hands until changed or restarted.")
+        name, ok = QInputDialog.getItem(self.page, "Direct input", prompt, list(choices),
+            list(choices.values()).index(current) if current in choices.values() else 0, False)
         if ok:
             try:
+                if slot:
+                    hub.assign_direct_slot(slot, choices[name], session)
+                    self.status.setText(f"P{slot+1} - {name}")
+                    return
                 hub.select_direct_source(choices[name])
                 self.source.setText("Direct input - " + name)
             except ValueError as exc:

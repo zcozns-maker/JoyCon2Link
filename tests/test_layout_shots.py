@@ -93,6 +93,7 @@ def test_cards_keep_their_aspect_at_three_window_sizes(tmp_path):
     art = tmp_path
     os.makedirs("/opt/cursor/artifacts", exist_ok=True)
     try:
+        window._show_tools()
         window.show()
         for width, height, name in SHOTS:
             window.resize(width, height)
@@ -121,6 +122,7 @@ def test_cards_keep_their_aspect_at_three_window_sizes(tmp_path):
 def test_join_split_sizing_stays_stable():
     app, window = _window()
     try:
+        window._show_tools()
         window.show()
         for mode in ("dual", "l_p1", "r_p1", "dual"):
             window.hub.set_player_layout(mode)

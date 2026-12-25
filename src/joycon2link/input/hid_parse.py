@@ -299,24 +299,30 @@ def _parse_ds4(data: bytes, deadzone: float) -> HidSample | None:
     triggers = (0.0, 0.0)
     if len(data) > base + 8:
         triggers = (data[base + 7] / 255.0, data[base + 8] / 255.0)
-    # USB touch counter sits at byte 33. Bluetooth 0x11 is the same block two bytes later.
+    # Count, then one timestamp and two four-byte contacts per frame.
     touches = _ds4_touches(data, base + 32)
     return HidSample("ds4", "pro", int(buttons), (lx, ly), (rx, ry), accel, gyro, triggers, touches)
 
 
 def _ds4_touches(data: bytes, counter_at: int) -> tuple[tuple[float, float], ...]:
-    """Two fingers after the touch counter. Bit 7 set means that finger is up."""
-
+    """Use the most recent complete frame, ignoring padding after the count."""
+    if counter_at >= len(data):
+        return ()
+    count = data[counter_at]
+    if not 1 <= count <= (4 if data[0] == 0x11 else 3):
+        return ()
+    first = counter_at + 2 + 9 * (count - 1)
+    if first + 8 > len(data):
+        return ()
     points: list[tuple[float, float]] = []
     for finger in range(2):
-        at = counter_at + 1 + finger * 4
-        if at + 3 >= len(data):
-            break
+        at = first + finger * 4
         if data[at] & 0x80:
             continue
         raw_x = data[at + 1] | ((data[at + 2] & 0x0F) << 8)
         raw_y = (data[at + 2] >> 4) | (data[at + 3] << 4)
-        points.append((max(0.0, min(1.0, raw_x / 1919.0)), max(0.0, min(1.0, raw_y / 942.0))))
+        if raw_x <= 1919 and raw_y <= 942:
+            points.append((raw_x / 1919.0, raw_y / 942.0))
     return tuple(points)
 
 
@@ -406,8 +412,20 @@ def _parse_switch_full(data: bytes, kind: str, model: str, deadzone: float) -> H
 
 
 def _parse_switch_simple(data: bytes, model: str) -> HidSample:
-    """0x3F is the pre-init report. Buttons only, no IMU. Layout is best-effort."""
-
+    """Simple mode has a separate hat and four unsigned axes on a Pro pad."""
+    if model == "pro" and len(data) >= 12:
+        from joycon2link.input.switch_proto import simple_axes
+        bits = (Button.B, Button.A, Button.Y, Button.X, Button.L, Button.R,
+                Button.ZL, Button.ZR, Button.MINUS, Button.PLUS, Button.STICK_L,
+                Button.STICK_R, Button.HOME, Button.CAPTURE)
+        mask = int.from_bytes(data[1:3], "little")
+        buttons = sum(btn for n, btn in enumerate(bits) if mask & (1 << n))
+        hat = data[3] & 15
+        directions = (Button.UP, Button.RIGHT, Button.DOWN, Button.LEFT)
+        if hat < 8:
+            buttons |= directions[hat // 2] | directions[((hat + 1) // 2) % 4]
+        left, right = simple_axes(data)
+        return HidSample("pro", model, int(buttons), left, right, None, None)
     buttons = Button(0)
     first = data[1] if len(data) > 1 else 0
     second = data[2] if len(data) > 2 else 0

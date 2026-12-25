@@ -292,7 +292,7 @@ class FakeSystem:
 
 
 def manager(tmp_path, message):
-    return HidHideManager(AppConfig(), runner=FakeSystem(tmp_path / "state", message), elevated=False,
+    return HidHideManager(AppConfig(hide_joycons=True), runner=FakeSystem(tmp_path / "state", message), elevated=False,
                           platform="win32", exe=r"C:\JC2L\JoyCon2Link.exe", base=tmp_path / "state",
                           saved=tmp_path / "s.json", cli=True, sleep=lambda s: None)
 
