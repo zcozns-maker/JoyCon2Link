@@ -132,6 +132,7 @@ class PadCanvas(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         slot = self.parentWidget()
         if isinstance(slot, PadSlot):
+            slot.setMinimumSize(*small)
             slot.fit()
         else:
             self.resize(*design_pixels(self.kind, self.sideways))

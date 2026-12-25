@@ -438,7 +438,7 @@ class _Half(QWidget):
         body.setSpacing(16)
         body.addStretch(1)
         body.addWidget(self.pad_slot, 3)
-        body.addWidget(self.battery, 0, Qt.AlignmentFlag.AlignVCenter)
+        connection.addWidget(self.battery, 0, Qt.AlignmentFlag.AlignVCenter)
         body.addWidget(self.motion_box, 0, Qt.AlignmentFlag.AlignVCenter)
         body.addStretch(1)
         layout.addLayout(body, 1)
@@ -1274,7 +1274,7 @@ class MainWindow(QMainWindow):
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         holder = QWidget()
         holder_layout = QHBoxLayout(holder)
         holder_layout.setContentsMargins(0, 0, 0, 0)
@@ -1706,7 +1706,9 @@ class MainWindow(QMainWindow):
         """Keep the card column at its layout height so the scroll area scrolls
         instead of stacking the drawing on top of the controls."""
 
-        needed = self.card_layout.totalMinimumSize().height() + 12
+        floor = self.card_layout.totalMinimumSize()
+        needed = floor.height() + 12
+        self.card_host.setMinimumWidth(max(560, floor.width()))
         self.card_host.setMinimumHeight(needed)
         holder = self.scroll.widget()
         if holder is not None:
