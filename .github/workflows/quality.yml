@@ -1,0 +1,98 @@
+name: UCL software checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            python: '3.12'
+            extra: linux
+          - os: windows-2022
+            python: '3.14'
+            extra: win
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y libegl1 libgl1 libhidapi-hidraw0 libxkbcommon0 libdbus-1-3 libusb-1.0-0
+      - run: python -m pip install ".[${{ matrix.extra }},dev]" pytest-cov pytest-timeout
+      - name: Desktop tests and branch coverage
+        run: python -m pytest -o addopts= -ra --tb=short --timeout=90 --cov=joycon2link --cov-branch --cov-report=term --cov-report=xml --junitxml=results.xml tests
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: software-results-${{ matrix.os }}
+          path: |
+            coverage.xml
+            results.xml
+          retention-days: 5
+  analysis:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install ruff mypy
+      - name: Python correctness
+        run: |
+          python -m compileall -q src tests tools core/tests
+          ruff check --output-format=github --select F63,F7,F82,E9,B012,B023 src tests tools core/tests
+      - name: Type check protocol code
+        if: always()
+        run: mypy --follow-imports=silent --ignore-missing-imports --check-untyped-defs src/joycon2link/protocol
+      - name: C++ static analysis
+        if: always()
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y cppcheck
+          cppcheck --std=c++17 --error-exitcode=1 --inline-suppr -Icore/include core/src core/tests core/examples
+      - name: Workflow validation
+        if: always()
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.9
+          "$(go env GOPATH)/bin/actionlint" -color
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      CXX: clang++
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Core with address and undefined behavior sanitizers
+        run: |
+          cmake -S core -B build/check -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Wpedantic"
+          cmake --build build/check --parallel 2
+          ctest --test-dir build/check --output-on-failure
