@@ -212,6 +212,7 @@ class Hub:
         self._full_release: set[str] = set()
         self._idle_disconnected: dict[str, float] = {}
         self.controllers: dict[str, LiveController] = {}
+        self._slot_layout: tuple | None = None
         self.hold = HoldExtender(cfg.min_hold_ms / 1000.0)
         self.pad = PadState()
         self.samples: dict[int, PadSample] = {}
@@ -716,17 +717,18 @@ class Hub:
 
         level = max(0, min(255, int(intensity)))
         deadline = self.clock() + RUMBLE_HOLD_S
-        addresses = self.addresses_for_slot(slot)
-        if self.combined_active:
-            # One player, two hands: the shared pad's rumble drives both.
-            with self._lock:
-                addresses += [
+        with self._lock:
+            addresses = self.addresses_for_slot(slot)
+            if self.combined_active:
+                joined = [
                     live.address
                     for live in self.controllers.values()
                     if live.connected
                     and live.model in (Model.LEFT, Model.RIGHT)
                     and self._applied_mode(live) == "dual"
                 ]
+                if any(address in joined for address in addresses):
+                    addresses.extend(joined)
         if self._rumble_logged.get(slot) != level:
             self._rumble_logged[slot] = level
             log.info(
@@ -1640,7 +1642,15 @@ class Hub:
             types = {}
             dual_hands: list[HandPair] = []
             solos: list[tuple[LiveController, HandPair]] = []
+            layout = (self.cfg.player_layout, self.cfg.left_slot, self.cfg.right_slot,
+                      self.cfg.pro_slot, self.cfg.dual_motion)
+            previous = {}
+            reuse_slots = layout == self._slot_layout
+            self._slot_layout = layout
             for live in self.controllers.values():
+                if (reuse_slots and live.source == "hid" and live.dsu_slot is not None
+                        and live.connected and live.has_input and live.motion_available is not False):
+                    previous[live.address] = live.dsu_slot
                 live.dsu_slot = None
                 if not live.connected or not live.has_input:
                     continue
@@ -1675,7 +1685,9 @@ class Hub:
                     owner.dsu_slot = slot
                     owner.detail = f"motion slot {slot}"
             solo_states: list[tuple[int, str, PadState]] = []
-            solos.sort(key=lambda item: self._solo_sort_key(item[0]))
+            # Honor configured hands first. Reserve live HID slots before newcomers.
+            solos.sort(key=lambda item: (self._solo_sort_key(item[0]),
+                                         item[0].address not in previous))
             for live, hand in solos:
                 state = merge_pairs([hand])
                 if live.source == "hid" and any(live.last_triggers):
@@ -1687,7 +1699,7 @@ class Hub:
                     live.detail = "no motion"
                     live.dsu_slot = None
                     continue
-                preferred = self._preferred_slot(live)
+                preferred = previous.get(live.address, self._preferred_slot(live))
                 slot = self._claim_slot(preferred, used_slots, hand)
                 if slot is None:
                     live.detail = "no free DSU slot"
