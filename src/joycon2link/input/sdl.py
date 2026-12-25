@@ -120,6 +120,7 @@ class SDLReader:
     def __init__(self, hub):
         self.hub = hub
         self.pads = {}
+        self.ignored_instances = {}
         self.api = None
         self.next_scan = 0.
 
@@ -135,7 +136,9 @@ class SDLReader:
         api.SetJoystickEventsEnabled(False)
 
     def drop(self, ident):
-        pad, key, *_ = self.pads.pop(ident)
+        pad, key, _, _, path, _, _ = self.pads.pop(ident)
+        if key in self.hub.cfg.ignored_devices:
+            self.ignored_instances[ident] = key, path
         self.api.CloseGamepad(pad)
         self.hub.detach(key, "SDL disconnected")
 
@@ -152,8 +155,14 @@ class SDLReader:
                 # Keep aliases of this endpoint out of the same rescan.
                 claimed.add(normalize(path))
                 self.drop(i)
-        # Different SDL backends can report the same endpoint with different
-        # instance IDs and serials. Preserve the existing reader across scans.
+        # An ignored SDL instance can have aliases with different serials.
+        # Keep its path reserved only while that instance is still present.
+        for ident, (key, path) in list(self.ignored_instances.items()):
+            if ident in present and key in cfg.ignored_devices:
+                claimed.add(normalize(path))
+            else:
+                del self.ignored_instances[ident]
+        # Preserve the existing reader when multiple backends report one endpoint.
         claimed.update(normalize(entry[4]) for entry in self.pads.values())
         for i in sorted(present):
             if i in self.pads or api.IsJoystickVirtual(i) or len(self.pads) >= 8:
@@ -175,7 +184,12 @@ class SDLReader:
                 continue
             uid = api.GetGamepadSerial(pad) or path.lower().encode()
             key = f"sdl:{vid:04x}:{pid:04x}:" + sha256(uid).hexdigest()[:24]
-            if key in cfg.ignored_devices or any(x[1] == key for x in self.pads.values()):
+            if key in cfg.ignored_devices:
+                self.ignored_instances[i] = key, path
+                claimed.add(normalize(path))
+                api.CloseGamepad(pad)
+                continue
+            if any(x[1] == key for x in self.pads.values()):
                 api.CloseGamepad(pad)
                 continue
             imu = all(api.SetGamepadSensorEnabled(pad, sensor, True) for sensor in (1, 2))
@@ -212,10 +226,10 @@ class SDLReader:
                 host_time=now, triggers=triggers, vendor=vid, product=pid, product_name=name,
                 motion_available=sample is not None)
             feedback = self.hub.drain_feedback(key)
-            if feedback and api.GetGamepadSteamHandle(pad):
-                self.drop(i)
-                continue
             for kind, value in feedback:
+                if api.GetGamepadSteamHandle(pad):
+                    self.drop(i)
+                    break
                 if kind == "rumble" and isinstance(value, int):
                     intensity = min(255, max(0, value)) * 257
                     api.RumbleGamepad(pad, intensity, intensity, 120)
@@ -226,6 +240,7 @@ class SDLReader:
         if self.api:
             for i in list(self.pads):
                 self.drop(i)
+            self.ignored_instances.clear()
             self.api.QuitSubSystem(FLAGS)
             self.api = None
 

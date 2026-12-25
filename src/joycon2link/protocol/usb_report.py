@@ -52,7 +52,8 @@ class SpecificReport:
 
     def counter(self, value: int) -> int:
         if self._last is not None:
-            self._total += (value - self._last) & 0xFF
+            # Match Core's uint32_t counter even after a long session.
+            self._total = (self._total + ((value - self._last) & 0xFF)) & 0xFFFFFFFF
         self._last = value
         return self._total
 

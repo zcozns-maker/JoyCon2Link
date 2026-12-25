@@ -12,6 +12,7 @@ int main() {
     // Four concurrent players. BLE, wired common, mapped and a changing route.
     PlayersTable<4> mixed;
     UsbDecoder wired;
+    usb::Stream grip(usb::Hand::right);
     for (int i = 0; i < 4; ++i)
         CHECK(mixed.reserve(101+i, i, Part::Full));
     auto fourth = mixed.claim(104);
@@ -36,14 +37,30 @@ int main() {
         CHECK(mixed.update(102, *usb, tick+1ms));
         CHECK(mixed.update(103, mapped, tick+1ms));
         auto old_route = *fourth;
-        auto next = i % 2 ? *usb : *ble;
+        // Alternate BLE and actual per-hand USB decoding. A truncated
+        // transfer must not advance the grip counter or replace the route.
+        Report next = *ble;
         next.buttons = 8;
+        if (i % 2) {
+            std::array<Byte, 9> raw{8, Byte(i / 2 + 100), 0, 2, 0, 0, 0xff, 0x0f, 0};
+            CHECK(grip.tick(tick) == (i == 1 ? usb::Event::idle : usb::Event::expired));
+            CHECK(grip.accept(raw.data(), 8, tick) == usb::Event::invalid);
+            CHECK(!grip.sample());
+            raw[1] = Byte(i / 2);
+            CHECK(grip.accept(raw.data(), raw.size(), tick+1ms) == usb::Event::input);
+            CHECK(grip.sample() && grip.sample()->counter == unsigned(i / 2));
+            next = *grip.sample();
+        }
         fourth = mixed.handoff(old_route, next, tick+1ms);
         CHECK(fourth && !mixed.submit(old_route, {}, tick+2ms));
         CHECK(!mixed.close(old_route));
         for (int slot = 0; slot < 4; ++slot) {
             auto sample = mixed.sample(slot, Part::Full);
             CHECK(sample && sample->buttons == (1u << slot));
+            if (slot == 3) {
+                CHECK(sample->right && sample->right->x == (i % 2 ? 4095 : 0));
+                CHECK(bool(sample->motion) == (i % 2 == 0));
+            }
             if (slot == 2) CHECK(sample->mapped && sample->mapped->zr == 0.75f);
         }
         mixed.expire(tick+250ms);

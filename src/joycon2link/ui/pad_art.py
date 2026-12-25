@@ -275,14 +275,16 @@ class PadSlot(QWidget):
         box = self.rect()
         if box.width() <= 0 or box.height() <= 0:
             return
-        small = self.canvas._limits()[0]
-        big = self.canvas._limits()[1]
-        ratio = max(0.01, self.canvas.design_ratio)
-        width = min(box.width(), max(1, int(round(box.height() * ratio))))
-        width = max(small[0], min(big[0], width))
-        height = max(1, int(round(width / ratio)))
-        height = max(small[1], min(big[1], height))
-        width = max(small[0], min(big[0], int(round(height * ratio))))
+        small, big = self.canvas._limits()
+        ratio = self.canvas.design_ratio
+        # Round once per axis. Rebuilding width from a rounded height can
+        # exceed the slot by a pixel, especially for sideways Joy-Cons.
+        width = min(box.width(), big[0])
+        height = min(box.height(), big[1])
+        width, height = (
+            max(small[0], min(width, round(height * ratio))),
+            max(small[1], min(height, round(width / ratio))),
+        )
         self.canvas.setGeometry(
             (self.width() - width) // 2,
             (self.height() - height) // 2,

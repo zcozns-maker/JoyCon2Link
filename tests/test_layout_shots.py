@@ -140,3 +140,29 @@ def test_join_split_sizing_stays_stable():
                 assert heights == [card.detail.minimumHeight() for card in cards]
     finally:
         window.shutdown()
+
+
+def test_rounded_canvas_stays_in_slot_in_both_views():
+    from joycon2link.ui.pad_art import PadSlot, _DESIGN
+
+    app = QApplication.instance() or QApplication([])
+    canvas = PadCanvas()
+    slot = PadSlot(canvas)
+    try:
+        for kind in _DESIGN:
+            canvas.kind = kind
+            for sideways in ((False, True) if kind.startswith("joycon") else (False,)):
+                canvas.sideways = sideways
+                canvas._apply_size()
+                minimum = canvas.minimumSize()
+                for dx, dy in ((2, 301), (301, 2), (53, 51)):
+                    slot.resize(minimum.width() + dx, minimum.height() + dy)
+                    slot.fit()
+                    assert slot.rect().contains(canvas.geometry()), (kind, sideways, dx, dy)
+                    for depth in (False, True):
+                        canvas.depth = depth
+                        canvas.orbit = (.74, -.65)
+                        assert not canvas.grab().isNull()
+    finally:
+        slot.close()
+        app.processEvents()

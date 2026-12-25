@@ -108,3 +108,34 @@ def test_ignore_immediately_between_scans(monkeypatch):
     reader.api.GetGamepadButton.assert_not_called()
     assert not reader.pads
     reader.close()
+
+
+def test_steam_takeover_between_feedback_commands(monkeypatch):
+    reader = make_reader(monkeypatch, {1: b"usb/a"})
+    reader.pump()
+    reader.next_scan = float("inf")
+    api = reader.api
+    api.RumbleGamepad.reset_mock()
+    api.SetGamepadLED.reset_mock()
+    api.GetGamepadSteamHandle.side_effect = [0, 0, 1234]
+    reader.hub.drain_feedback = Mock(return_value=[("rumble", 123), ("led", 1)])
+    reader.pump()
+    api.RumbleGamepad.assert_called_once()
+    api.SetGamepadLED.assert_not_called()
+    assert not reader.pads
+    reader.close()
+
+
+def test_ignored_endpoint_cannot_return_under_an_alias(monkeypatch):
+    paths = {2: b"usb/a", 3: b"usb/b"}
+    reader = make_reader(monkeypatch, paths)
+    reader.scan()
+    reader.hub.cfg.ignored_devices = [reader.pads[2][1]]
+    paths[1] = b"usb/a"
+    reader.scan()
+    reader.scan()
+    assert set(reader.pads) == {3}
+    del paths[2]
+    reader.scan()
+    assert set(reader.pads) == {1, 3}
+    reader.close()
