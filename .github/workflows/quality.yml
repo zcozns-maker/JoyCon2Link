@@ -1,6 +1,7 @@
 name: UCL software checks
 on:
   push:
+    branches: [main, dev/native-linux]
   pull_request:
   workflow_dispatch:
 permissions:

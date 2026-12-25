@@ -4,7 +4,7 @@ from joycon2link.config import AppConfig, load_config, save_config
 from joycon2link.hub import Hub
 from joycon2link.input.hid_parse import parse_hid, switch_init_reports, switch_output
 from joycon2link.input.hid_watch import HidDevice, HidWatcher
-from joycon2link.input.hidhide import hidhide_status
+from joycon2link.input import hidhide
 from joycon2link.input.reconnect import ReconnectMachine, classify_connect_error
 from joycon2link.protocol.report import Button
 
@@ -219,8 +219,22 @@ def test_remembered_devices_roundtrip_and_are_not_an_allowlist(tmp_path):
     loaded = load_config(path)
     assert loaded.remembered["aa:bb:cc:dd:ee:01"] == "right"
     assert loaded.known_addresses == ()
-    status = hidhide_status()
-    assert "Windows" in status or "HidHide CLI found" in status
+
+
+def test_hidhide_status_with_and_without_optional_driver(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    # Override the module reference only. Changing sys.platform globally breaks Qt.
+    monkeypatch.setattr(hidhide, "sys", SimpleNamespace(platform="linux"))
+    assert "Windows driver" in hidhide.hidhide_status()
+    monkeypatch.setattr(hidhide, "sys", SimpleNamespace(platform="win32"))
+    for variable in ("ProgramFiles", "ProgramFiles(x86)"):
+        monkeypatch.setenv(variable, str(tmp_path))
+    assert "HidHide is not installed" in hidhide.hidhide_status()
+    cli = tmp_path / "Nefarius Software Solutions" / "HidHide" / "x64" / "HidHideCLI.exe"
+    cli.parent.mkdir(parents=True)
+    cli.touch()
+    assert hidhide.hidhide_status() == f"HidHide CLI found at {cli}"
 
 
 def test_silence_watch_notices_a_link_that_stopped_reporting():

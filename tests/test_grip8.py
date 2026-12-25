@@ -60,7 +60,12 @@ def test_helper_scripts_parse_and_match_real_style_instance_ids():
         out = subprocess.run([ps, "-NoProfile", "-Command", parse], capture_output=True, text=True, timeout=60).stdout
         assert "PARSE 0" in out, out
         # load the helper's function definitions only, then feed sample ids
-        body = "$StateDir = '.'\n$env:ProgramFiles = $PSScriptRoot\n" + re.sub(r"(?m)^param\(.*$", "", HELPER_PS1.split("$id = ''")[0])
+        # Isolate Windows folder references inside the child PowerShell process.
+        body = (
+            "$StateDir = $PSScriptRoot\n"
+            "$env:ProgramFiles = $PSScriptRoot\n"
+            "$env:ProgramData = $PSScriptRoot\n"
+        ) + re.sub(r"(?m)^param\(.*$", "", HELPER_PS1.split("$id = ''")[0])
         script = body + "\nforeach ($n in @(%s)) { $r = Get-VendorPid $n; 'PID ' + $n + ' = ' + $r }\n" % (
             ", ".join("'" + n.replace("'", "''") + "'" for n in NODES))
         path = os.path.join(folder, "match.ps1")
