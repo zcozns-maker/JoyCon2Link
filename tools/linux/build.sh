@@ -19,6 +19,10 @@ export XDG_CONFIG_HOME="$(mktemp -d)"
 dist/UCL/UCL --help
 dist/UCL/UCL --check-linux
 QT_QPA_PLATFORM=offscreen dist/UCL/SteamDeck.sh --ui-check
+if [[ "${UCL_TEST_X11:-0}" == 1 ]]; then
+  timeout 30s xvfb-run -a -s "-screen 0 1280x800x24" env QT_QPA_PLATFORM=xcb dist/UCL/SteamDeck.sh --runtime-check
+  if grep -E 'radio stopped|window failed|output pump failed|Traceback' "$XDG_CONFIG_HOME/joycon2link/joycon2link.log"; then exit 1; fi
+fi
 tar -C dist -czf dist/UCL-Linux-x86_64.tar.gz UCL
 mkdir -p dist/UCL-SteamDeck
 cp -a dist/UCL/. dist/UCL-SteamDeck/
