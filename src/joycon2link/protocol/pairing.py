@@ -68,10 +68,12 @@ def finalise() -> bytes:
     return _frame(SUBCMD_FINALISE, b"\x00")
 
 
-def _tail(frame: bytes, size: int) -> bytes | None:
+def _tail(frame: bytes, subcommand: int, size: int) -> bytes | None:
     if not frame or len(frame) < size + 4:
         return None
     if frame[0] != CMD_BLUETOOTH_PAIRING:
+        return None
+    if len(frame) < 4 or frame[3] != subcommand:
         return None
     payload = bytes(frame[-size:])
     if payload == bytes(size):
@@ -82,13 +84,13 @@ def _tail(frame: bytes, size: int) -> bytes | None:
 def parse_controller_key(frame: bytes) -> bytes | None:
     """The controller's 16 public key bytes, taken from the end of its reply."""
 
-    return _tail(frame, 16)
+    return _tail(frame, SUBCMD_EXCHANGE_KEYS, 16)
 
 
 def parse_controller_address(frame: bytes) -> bytes | None:
     """The controller's own address, in wire order, from the end of step 1's reply."""
 
-    return _tail(frame, 6)
+    return _tail(frame, SUBCMD_EXCHANGE_ADDRESSES, 6)
 
 
 def display_address(wire: bytes) -> str:

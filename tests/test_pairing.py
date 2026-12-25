@@ -49,6 +49,11 @@ def test_replies_are_read_from_the_end_and_zero_fills_are_refused():
     assert parse_controller_address(b"\x02\x91\x01\x01") is None
 
 
+def test_replies_must_belong_to_the_expected_subcommand():
+    assert parse_controller_key(bytes([0x15, 0x91, 0x01, 0x01]) + bytes(range(16))) is None
+    assert parse_controller_address(bytes([0x15, 0x91, 0x01, 0x04]) + CONSOLE) is None
+
+
 def test_addresses_print_most_significant_byte_first():
     assert display_address(CONSOLE) == "48:F1:EB:85:11:5E"
 
