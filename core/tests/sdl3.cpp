@@ -111,7 +111,8 @@ int main() {
     // even when the driver reports an unrelated hardware ID.
     small.vendor_id = 0x1234;
     small.product_id = 0x2345;
-    for (auto name : {"Steam Virtual Gamepad", "UCL Gamepad"}) {
+    for (auto name : {"Steam Virtual Gamepad", "UCL Gamepad", "Virtual Xbox 360 Controller",
+                      "Virtual Controller", "Remapper Virtual Gamepad"}) {
         small.name = name;
         id = SDL_AttachVirtualJoystick(&small);
         CHECK(id);

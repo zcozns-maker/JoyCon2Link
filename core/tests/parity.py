@@ -93,6 +93,12 @@ for bit in range(len(sdl.KEYS)):
     add_mapped(1 << bit, [0] * 6, 0.)
 for x, y, zone in [(181, 16383, .5), (0, 16384, .5), (581, 3889, .12), (1613, 6352, .2)]:
     add_mapped(0, [x, y, -y, -x, 11468, 11469], zone)
+# Straddle the gate by one raw unit on each side, in both directions.
+for radius in (1, 2048, 8192, 16384, 32766):
+    for offset in (-1, 0, 1):
+        value = radius + offset
+        for sign in (-1, 1):
+            add_mapped(0, [sign * value, 0, 0, -sign * value, -32768, 32767], radius / 32768)
 for _ in range(1024):
     add_mapped(rng.randrange(1 << 18), [rng.randrange(-32768, 32768) for _ in range(6)],
                rng.choice([0., .06, .12, .2, .5]))

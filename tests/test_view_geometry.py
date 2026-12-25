@@ -46,3 +46,13 @@ def test_diagonal_stick_travel_is_limited_only_for_drawing():
         dx, dy = stick.offset(7.)
         assert math.isclose(math.hypot(dx, dy), 7 * min(1., math.hypot(x, y)))
         assert math.isclose(dx*y, dy*x, abs_tol=1e-9)
+
+
+def test_stick_highlight_tracks_mapped_deadzone_boundary():
+    from joycon2link.input.sdl import stick
+
+    for dead, x, y in ((0., 0, 0), (.5, 181, 16383), (.5, 0, 16384), (.5, 182, 16383)):
+        raw = (x / 32768., -y / 32768.)
+        frame = view_state({"left_stick": raw, "right_stick": raw, "deadzone": dead})
+        for cap in (frame.left, frame.right):
+            assert cap.in_deadzone == (stick(x, y, dead) == (0., 0.))

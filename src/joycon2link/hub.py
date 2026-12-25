@@ -116,6 +116,7 @@ class LiveController:
     idle_mouse_position: tuple[int, int] | None = None
     product_name: str = ""
     dsu_slot: int | None = None
+    motion_slot_hint: int | None = None
     motion_available: bool | None = None
     raw_sticks: tuple | None = None
     grip_report_state: bool | None = None
@@ -1651,6 +1652,10 @@ class Hub:
             reuse_slots = layout == self._slot_layout
             self._slot_layout = layout
             for live in self.controllers.values():
+                # A sensor dropout frees its slot but keeps a preference.
+                # Active owners take priority over returning sensors.
+                if not reuse_slots or not live.connected or live.source != "hid":
+                    live.motion_slot_hint = None
                 if (reuse_slots and live.source == "hid" and live.dsu_slot is not None
                         and live.connected and live.has_input and live.motion_available is not False):
                     previous[live.address] = live.dsu_slot
@@ -1702,12 +1707,16 @@ class Hub:
                     live.detail = "no motion"
                     live.dsu_slot = None
                     continue
-                preferred = previous.get(live.address, self._preferred_slot(live))
+                preferred = previous.get(live.address, live.motion_slot_hint)
+                if preferred is None:
+                    preferred = self._preferred_slot(live)
                 slot = self._claim_slot(preferred, used_slots, hand)
                 if slot is None:
                     live.detail = "no free DSU slot"
                     continue
                 live.dsu_slot = slot
+                if live.source == "hid":
+                    live.motion_slot_hint = slot
                 live.detail = (
                     f"own pad slot {slot}" if live.source == "hid" else f"P{slot + 1} slot {slot}"
                 )

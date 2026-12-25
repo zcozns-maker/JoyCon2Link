@@ -109,7 +109,7 @@ def ids(api):
     count = c.c_int()
     items = api.GetGamepads(c.byref(count))
     if not items:
-        return []
+        return None  # SDL returns a non-null, terminated array even for zero devices.
     try:
         return list(items[:count.value])
     finally:
@@ -155,7 +155,12 @@ class SDLReader:
 
     def scan(self):
         api, cfg = self.api, self.hub.cfg
-        present = set(ids(api))
+        devices = ids(api)
+        if devices is None:
+            # A failed scan does not establish that Steam released a pad.
+            # pump still checks each open handle before input and feedback.
+            return
+        present = set(devices)
         # Only the instance that reported Steam ownership can confirm its
         # release. An alias with a lower ID may report a zero handle.
         self.steam_instances = {path: entry for path, entry in self.steam_instances.items()

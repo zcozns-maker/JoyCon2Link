@@ -27,7 +27,8 @@ inline bool output_marker(const char* field) noexcept {
     if (!field) return false;
     const std::string_view text(field);
     constexpr std::string_view markers[] = {
-        "steam virtual gamepad", "vigem", "joycon2link", "ucl gamepad", "uinput", "vxbox"
+        "virtual gamepad", "virtual controller", "virtual xbox",
+        "vigem", "joycon2link", "ucl gamepad", "uinput", "vxbox"
     };
     const auto matches = [](char c, char lower) {
         return (c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c) == lower;
@@ -84,10 +85,13 @@ inline std::optional<Capabilities> capabilities(SDL_Gamepad* pad) {
 
 // The host owns SDL initialization, event pumping and the gamepad lifetime.
 inline std::optional<Report> read(SDL_Gamepad* pad, Purpose purpose, double deadzone = 0.) {
-    if (!pad || !SDL_GamepadConnected(pad) ||
-        (purpose == Purpose::VirtualOutput && (steam_mapped(pad) ||
-            output_marker(SDL_GetGamepadName(pad)) || output_marker(SDL_GetGamepadPath(pad)))) ||
-        !std::isfinite(deadzone) || deadzone < 0 || deadzone >= 1) return std::nullopt;
+    if (!pad || !std::isfinite(deadzone) || deadzone < 0 || deadzone >= 1) return std::nullopt;
+    const auto readable = [&] {
+        return SDL_GamepadConnected(pad) && (purpose == Purpose::HostInput ||
+            (!steam_mapped(pad) && !output_marker(SDL_GetGamepadName(pad)) &&
+             !output_marker(SDL_GetGamepadPath(pad))));
+    };
+    if (!readable()) return std::nullopt;
     static_assert(SDL_GAMEPAD_BUTTON_SOUTH == 0 && SDL_GAMEPAD_BUTTON_LEFT_PADDLE1 == 17);
     static_assert(SDL_GAMEPAD_AXIS_LEFTX == 0 && SDL_GAMEPAD_AXIS_RIGHT_TRIGGER == 5);
     MappedInput input;
@@ -97,9 +101,8 @@ inline std::optional<Report> read(SDL_Gamepad* pad, Purpose purpose, double dead
         const auto axis = SDL_GamepadAxis(i);
         if (SDL_GamepadHasAxis(pad, axis)) input.axes[i] = SDL_GetGamepadAxis(pad, axis);
     }
-    // A Steam handoff during polling invalidates the whole bridge frame.
-    if (!SDL_GamepadConnected(pad) ||
-        (purpose == Purpose::VirtualOutput && steam_mapped(pad))) return std::nullopt;
+    // A Steam or remapper handoff invalidates the whole bridge frame.
+    if (!readable()) return std::nullopt;
     return decode_mapped(input, deadzone);
 }
 } // namespace ucl::sdl3

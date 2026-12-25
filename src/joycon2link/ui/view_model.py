@@ -123,7 +123,11 @@ def _stick(value, deadzone: float) -> StickView:
     pair = value or (0.0, 0.0)
     x = _clamp(pair[0], limit=1.0)
     y = _clamp(pair[1], limit=1.0)
-    return StickView(x, y, math.hypot(x, y) <= deadzone + 1e-6)
+    # Match mapped input at the exact boundary. A centered cap stays
+    # neutral even when the deadzone is disabled.
+    radius2 = x*x + y*y
+    dead = max(0., deadzone)
+    return StickView(x, y, radius2 == 0. or radius2 < dead*dead)
 
 
 def _clamp(value, limit: float = 1.0) -> float:

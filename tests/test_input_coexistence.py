@@ -276,3 +276,23 @@ def test_steam_owns_same_serial_on_a_different_path(monkeypatch):
     reader.scan()
     assert reader.pads[1][1] == first and reader.pads[2][1] == second
     reader.close()
+
+
+def test_failed_enumeration_does_not_release_steam_alias(monkeypatch):
+    paths = {2: b"usb/a", 3: b"usb/b"}
+    enumerate_ids = sdl.ids
+    reader = make_reader(monkeypatch, paths)
+    api = reader.api
+    api.GetGamepadSteamHandle.side_effect = lambda i: int(i == 2)
+    reader.pump()
+    second = reader.pads[3]
+    api.GetGamepads.return_value = None
+    monkeypatch.setattr(sdl, "ids", enumerate_ids)
+    reader.scan()
+    assert reader.pads.get(3) == second
+    paths[1] = paths[2]
+    monkeypatch.setattr(sdl, "ids", lambda _: list(paths))
+    reader.scan()
+    assert set(reader.pads) == {3}
+    assert call(1) not in api.OpenGamepad.call_args_list
+    reader.close()

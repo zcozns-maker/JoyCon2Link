@@ -162,3 +162,36 @@ def test_mapped_triggers_survive_four_player_dsu_round_trip():
             assert frame.analog_face == samples[slot].analog_face
             assert frame.analog_dpad == samples[slot].analog_dpad
             assert frame.analog_face[-2:] == (expected if slot == 3 else (0, 0))
+
+
+def test_reverse_motion_recovery_keeps_rumble_and_player_order():
+    h = setup_hub()
+    h.take_pad_reset()
+    for key, available in ((THIRD, False), (FOURTH, False), (FOURTH, True), (THIRD, True)):
+        h.on_hid_sample(key, model=Model.PRO, kind="generic", buttons=0,
+                        left=(0., 0.), right=(0., 0.), battery_mv=None,
+                        motion=MotionSample((0., 0., 1.), 0., 0., 0.) if available else None,
+                        motion_available=available, host_time=100.)
+        assert tuple(h.extra_pads()) == KEYS
+        assert not h.take_pad_reset()
+        assert h.addresses_for_slot(KEYS.index(key)) == ([key] if available else [])
+    for slot, key in enumerate(KEYS):
+        assert h.addresses_for_slot(slot) == [key]
+        h.apply_rumble(slot, 0, 100 + slot)
+    for slot, key in enumerate(KEYS):
+        assert [v for k, v in h.drain_feedback(key) if k == "rumble"] == [100 + slot]
+
+
+def test_motion_recovery_does_not_displace_a_new_slot_owner():
+    h = setup_hub()
+    h.on_hid_sample(THIRD, model=Model.PRO, kind="generic", buttons=0,
+                    left=(0., 0.), right=(0., 0.), battery_mv=None,
+                    motion=None, motion_available=False, host_time=100.)
+    pad(h, "hid:new", 4)
+    assert h.addresses_for_slot(2) == ["hid:new"]
+    h.on_hid_sample(THIRD, model=Model.PRO, kind="generic", buttons=0,
+                    left=(0., 0.), right=(0., 0.), battery_mv=None,
+                    motion=MotionSample((0., 0., 1.), 0., 0., 0.),
+                    motion_available=True, host_time=100.)
+    assert [h.addresses_for_slot(i) for i in range(5)] == [
+        [LEFT], [RIGHT], ["hid:new"], [FOURTH], [THIRD]]
