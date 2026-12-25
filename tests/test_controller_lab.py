@@ -25,3 +25,6 @@ def test_hardware_index():
     records = hardware_index()
     assert len(records) > 1000
     assert records == hardware_index()
+
+    assert any(r.hardware_id == "1430:070b" and "Guitar Hero Live" in r.name for r in records)
+    assert any(r.hardware_id == "1430:1705" and "DJ Hero" in r.name for r in records)

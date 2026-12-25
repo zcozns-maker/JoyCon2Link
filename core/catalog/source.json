@@ -10,15 +10,15 @@
   "status": "Community mappings. UCL support is evaluated separately.",
   "devices": {
     "source": "https://github.com/libsdl-org/SDL",
-    "revision": "f00dc919ca35b9756316e86c4777392de442f9b2",
+    "revision": "4bfd37513cc099f79cda9b8cf3617351b3daf185",
     "inputs": [
       "src/joystick/SDL_joystick.c",
       "src/joystick/controller_list.h"
     ],
     "file": "devices.txt",
     "license": "SDL-NOTICES.txt",
-    "records": 664,
-    "sha256": "9437b660132c0d219c2eea50d94319075fe4ca000b8ddfc9830259cc3df881cb",
+    "records": 708,
+    "sha256": "12e20bc48e465fb460d0047556b0e4c7ade1864f11cafd834f72a1298444a58c",
     "status": "UCL-derived reference index, not a compatibility guarantee"
   }
 }

@@ -13,7 +13,15 @@ int main(int argc, char** argv) {
     for (const auto& device : devices)
         if (device.hardware_id == "12ba:074b" && device.name.find("Guitar Hero Live") != std::string::npos)
             guitar = true;
-    if (devices.size() < 664 || !guitar) return 5;
+    if (devices.size() < 708 || !guitar) return 5;
+    bool turntable = false, pro2 = false;
+    for (const auto& device : devices) {
+        if (device.hardware_id == "1430:1715" && device.name.find("DJ Hero") != std::string::npos)
+            turntable = true;
+        if (device.hardware_id == "057e:2069" && device.family == "Switch2ProController")
+            pro2 = true;
+    }
+    if (!turntable || !pro2) return 9;
     std::ifstream input(argv[1]);
     auto db = load(input);
     const auto index = hardware_index(devices, db);

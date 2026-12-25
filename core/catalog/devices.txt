@@ -17,6 +17,8 @@
 0079:189c	XBox360Controller	Unknown Controller	controller_list.h
 0079:18d3	XBox360Controller	Unknown Controller	controller_list.h
 0079:18d4	XBox360Controller	GPD Win 2 X-Box Controller	controller_list.h
+0351:1000	XBox360Controller	CRKD Guitar	controller_list.h
+0351:2000	XBox360Controller	CRKD Guitar	controller_list.h
 03eb:ff01	XBox360Controller	Unknown Controller	controller_list.h
 03eb:ff02	XBox360Controller	Wooting Two	controller_list.h
 03f0:0495	XBoxOneController	HP HyperX Clutch Gladiate	controller_list.h
@@ -25,6 +27,7 @@
 044f:b10a	Flight stick	ThrustMaster, Inc. T.16000M Joystick	SDL_joystick.c
 044f:b315	PS3Controller	Firestorm Dual Analog 3	controller_list.h
 044f:b326	XBox360Controller	Thrustmaster Gamepad GP XID	controller_list.h
+044f:b655	Wheel	ThrustMaster FGT Rumble 3-in-1 (PC/PS3 mode)	SDL_joystick.c
 044f:b65d	Wheel	Thrustmaster Wheel FFB	SDL_joystick.c
 044f:b65e	Wheel	Thrustmaster T500RS	SDL_joystick.c
 044f:b664	Wheel	Thrustmaster TX (initial mode)	SDL_joystick.c
@@ -46,7 +49,8 @@
 045e:0291	XBox360Controller	X-box 360 Wireless Receiver (third party knockoff)	controller_list.h
 045e:02a0	XBox360Controller	Microsoft Xbox 360 Big Button IR	controller_list.h
 045e:02a1	XBox360Controller	Microsoft Xbox 360 Wireless Controller with XUSB driver on Windows	controller_list.h
-045e:02a2	XBox360Controller	Unknown Controller - Microsoft VID	controller_list.h
+045e:02a2	Wheel	Xbox 360 Wireless Racing Wheel	SDL_joystick.c
+045e:02a2	XBox360Controller	Xbox 360 Wireless Racing Wheel with XUSB driver on Windows	controller_list.h
 045e:02a9	XBox360Controller	X-box 360 Wireless Receiver (third party knockoff)	controller_list.h
 045e:02d1	XBoxOneController	Microsoft Xbox One Controller	controller_list.h
 045e:02dd	XBoxOneController	Microsoft Xbox One Controller (Firmware 2015)	controller_list.h
@@ -117,7 +121,7 @@
 057e:2066	SwitchJoyConRight	Nintendo Switch 2 Joy-Con (Right)	controller_list.h
 057e:2067	SwitchJoyConLeft	Nintendo Switch 2 Joy-Con (Left)	controller_list.h
 057e:2068	SwitchJoyConPair	Nintendo Switch 2 Joy-Con (Left+Right Combined)	controller_list.h
-057e:2069	SwitchProController	Nintendo Switch 2 Pro Controller	controller_list.h
+057e:2069	Switch2ProController	Nintendo Switch 2 Pro Controller	controller_list.h
 057e:2073	GameCube	Nintendo Switch 2 NSO GameCube Controller	SDL_joystick.c
 0583:6258	Flight stick	Padix USB joystick with viewfinder	SDL_joystick.c
 0583:688f	Flight stick	Padix QF-688uv Windstorm Pro	SDL_joystick.c
@@ -136,13 +140,14 @@
 0583:b012	Flight stick	Padix Wireless MetalStrike	SDL_joystick.c
 0583:b013	Flight stick	Padix USB Wireless 2.4GHZ	SDL_joystick.c
 0583:b018	Wheel	Padix TW6 Wheel	SDL_joystick.c
-05ac:0001	AppleController	MFI Extended Gamepad (generic entry for iOS/tvOS)	controller_list.h
-05ac:0002	AppleController	MFI Standard Gamepad (generic entry for iOS/tvOS)	controller_list.h
 05b8:1004	PS3Controller	From SDL	controller_list.h
 05b8:1006	PS3Controller	JC-U3412SBK	controller_list.h
 05e3:0681	GameCube	Austgame GameCube to USB convertor	SDL_joystick.c
 06a3:f622	PS3Controller	Cyborg V3	controller_list.h
+0738:02a6	XBox360Controller	Mad Catz Wireless Rock Band Guitar	controller_list.h
+0738:02ab	XBox360Controller	Mad Catz Wireless Precision Bass Guitar	controller_list.h
 0738:2221	Flight stick	Saitek Pro Flight X-56 Rhino Stick	SDL_joystick.c
+0738:2237	Flight stick	Mad Catz V.1 Stick	SDL_joystick.c
 0738:3180	PS3Controller	Mad Catz Alpha PS3 mode	controller_list.h
 0738:3250	PS3Controller	madcats fightpad pro ps3	controller_list.h
 0738:3481	PS3Controller	Mad Catz FightStick TE 2+ PS3	controller_list.h
@@ -160,6 +165,7 @@
 0738:8480	PS4Controller	Mad Catz FightStick TE 2 PS4	controller_list.h
 0738:8481	PS4Controller	Mad Catz FightStick TE 2+ PS4	controller_list.h
 0738:8838	PS3Controller	Madcatz Fightstick Pro	controller_list.h
+0738:9806	XBox360Controller	Mad Catz Precision Bass Guitar	controller_list.h
 0738:a221	Throttle	Saitek Pro Flight X-56 Rhino Throttle	SDL_joystick.c
 0738:b726	XBox360Controller	Mad Catz Xbox controller - MW2	controller_list.h
 0738:beef	XBox360Controller	Mad Catz JOYTECH NEO SE Advanced GamePad	controller_list.h
@@ -171,6 +177,7 @@
 0925:0005	PS3Controller	Sony PS3 Controller	controller_list.h
 0925:8866	PS3Controller	PS2 maybe break out later	controller_list.h
 0925:8888	PS3Controller	Actually ps2 -maybe break out later Lakeview Research WiseGroup Ltd, MP-8866 Dual Joypad	controller_list.h
+0926:2526	GameCube	Unlicensed GameCube Controller	SDL_joystick.c
 0926:8888	GameCube	Cyber Gadget GameCube Controller	SDL_joystick.c
 0955:7210	XBox360Controller	Nvidia Shield local controller	controller_list.h
 0955:b400	XBox360Controller	NVIDIA Shield streaming controller	controller_list.h
@@ -224,8 +231,12 @@
 0e6f:0186	SwitchProController	PDP Afterglow Wireless Switch Controller - working gyro. USB is for charging only. Many later "Wireless" line devices w/ gyro also use this vid/pid	controller_list.h
 0e6f:0187	SwitchInputOnlyController	PDP Rockcandy Wired Controller	controller_list.h
 0e6f:0188	SwitchInputOnlyController	PDP Afterglow Wired Deluxe+ Audio Controller	controller_list.h
-0e6f:018b	SwitchProController	PDP Afterglow Wave Wireless Controller for Switch	controller_list.h
+0e6f:018b	SwitchInputOnlyController	PDP Afterglow Wave Wired/Wireless Controller for Switch	controller_list.h
 0e6f:018c	SwitchProController	PDP REALMz Wireless Controller for Switch	controller_list.h
+0e6f:0193	Switch2ProController	Turtle Beach Afterglow Wireless RGB Gaming Controller for Nintendo Switch 2 and the Turtle Beach Rematch Wireless RGB Gaming Controller for Nintendo Switch 2	controller_list.h
+0e6f:0196	Switch2InputOnlyController	Turtle Beach Rematch Wired Controller for Nintendo Switch 2	controller_list.h
+0e6f:0197	Switch2InputOnlyController	Turtle Beach Afterglow Wave Wired Controller for Nintendo Switch 2	controller_list.h
+0e6f:0198	Switch2InputOnlyController	Turtle Beach Afterglow Wired Controller for Switch 2	controller_list.h
 0e6f:0201	XBox360Controller	PDP Gamepad for Xbox 360	controller_list.h
 0e6f:0203	PS4Controller	Victrix Pro FS (PS4 peripheral but no trackpad/lightbar)	controller_list.h
 0e6f:0205	XBoxOneController	PDP Victrix Pro Fight Stick	controller_list.h
@@ -335,9 +346,11 @@
 0f0d:0086	PS3Controller	HORI Fighting Commander PC (Uses the Xbox 360 protocol, but has PS3 buttons)	controller_list.h
 0f0d:0087	PS4Controller	HORI Fighting Stick mini 4	controller_list.h
 0f0d:0088	PS3Controller	HORI Fighting Stick mini 4	controller_list.h
-0f0d:008a	Arcade stick	HORI Real Arcade Pro 4	SDL_joystick.c
+0f0d:008a	Arcade stick	Hori Real Arcade Pro 4 in PS4 Mode	SDL_joystick.c
 0f0d:008a	PS4Controller	HORI Real Arcade Pro 4	controller_list.h
-0f0d:008c	Arcade stick	Hori Real Arcade Pro 4	SDL_joystick.c
+0f0d:008b	Arcade stick	Hori Real Arcade Pro 4 in PS3 Mode	SDL_joystick.c
+0f0d:008b	PS3Controller	HORI Real Arcade Pro 4	controller_list.h
+0f0d:008c	Arcade stick	Hori Real Arcade Pro 4 in PC Mode	SDL_joystick.c
 0f0d:008c	XBox360Controller	Hori Real Arcade Pro 4	controller_list.h
 0f0d:0092	SwitchInputOnlyController	HORI Pokken Tournament DX Pro Pad	controller_list.h
 0f0d:009c	PS4Controller	HORI TAC PRO mousething	controller_list.h
@@ -349,6 +362,7 @@
 0f0d:00b1	XBox360Controller	Unknown Controller	controller_list.h
 0f0d:00c1	SwitchInputOnlyController	HORIPAD for Nintendo Switch	controller_list.h
 0f0d:00c5	XBoxOneController	HORI Fighting Commander	controller_list.h
+0f0d:00c9	PS4Controller	Hori Taiko Controller DX	controller_list.h
 0f0d:00db	XBox360Controller	Hori Dragon Quest Slime Controller	controller_list.h
 0f0d:00dc	XInputSwitchController	HORIPAD S - Looks like a Switch controller but uses the Xbox 360 controller protocol, there is also a version of this that looks like a GameCube controller	controller_list.h
 0f0d:00ed	Arcade stick	Hori Fighting Stick mini 4 kai	SDL_joystick.c
@@ -369,6 +383,8 @@
 0f0d:0184	PS5Controller	Hori Fighting Stick α	controller_list.h
 0f0d:0196	HoriSteamController	HORI Wireless HORIPAD for Steam ( BT )	controller_list.h
 0f0d:01ab	HoriSteamController	HORI Wireless HORIPAD for Steam	controller_list.h
+0f0d:01b0	PS5Controller	Hori Taiko Controller DX	controller_list.h
+0f0d:01b1	XBox360Controller	Hori Taiko Controller DX	controller_list.h
 0f30:1100	PS3Controller	Qanba Q1 fight stick	controller_list.h
 1038:1430	XBox360Controller	SteelSeries Stratus Duo	controller_list.h
 1038:1431	XBox360Controller	SteelSeries Stratus Duo	controller_list.h
@@ -403,6 +419,14 @@
 1345:6005	PS3Controller	ps2 maybe break out later	controller_list.h
 1345:6006	XBox360Controller	Unknown Controller	controller_list.h
 1430:02a0	XBox360Controller	RedOctane Controller Adapter	controller_list.h
+1430:02a7	XBox360Controller	Guitar Hero Wireless Guitar (Linux)	controller_list.h
+1430:02a8	XBox360Controller	Guitar Hero Wireless Drum Kit (Linux)	controller_list.h
+1430:0705	XBox360Controller	Guitar Hero 5 Guitar	controller_list.h
+1430:070b	XBox360Controller	Guitar Hero Live Guitar	controller_list.h
+1430:0805	XBox360Controller	Band Hero Wireless Drum Kit	controller_list.h
+1430:1705	XBox360Controller	DJ Hero Turntable (Wireless)	controller_list.h
+1430:1715	XBox360Controller	DJ Hero Turntable (Wired)	controller_list.h
+1430:4734	XBox360Controller	Guitar Hero World Tour Kiosk	controller_list.h
 1430:4748	XBox360Controller	RedOctane Guitar Hero X-plorer	controller_list.h
 1430:f801	XBox360Controller	RedOctane Controller	controller_list.h
 146b:0601	XBox360Controller	BigBen Interactive XBOX 360 Controller	controller_list.h
@@ -455,10 +479,19 @@
 1949:041a	XBox360Controller	Amazon Luna Controller	controller_list.h
 1a34:0836	PS3Controller	Afterglow PS3	controller_list.h
 1a34:f705	GameCube	GameCube {HuiJia USB box}	SDL_joystick.c
-1bad:0002	XBox360Controller	Harmonix Rock Band Guitar	controller_list.h
+1bad:0002	XBox360Controller	Harmonix Rock Band 1 Guitar	controller_list.h
 1bad:0003	XBox360Controller	Harmonix Rock Band Drumkit	controller_list.h
 1bad:0004	PS3Controller	Wii RB1 Guitar (Uses PS3 protocol)	controller_list.h
 1bad:0005	PS3Controller	Wii RB1 Drums (Uses PS3 protocol)	controller_list.h
+1bad:0130	XBox360Controller	ION Drum Rocker	controller_list.h
+1bad:02a6	XBox360Controller	Rock Band 2 Wireless Guitar (Linux)	controller_list.h
+1bad:02ab	XBox360Controller	Rock Band Wireless Bass Guitar (Linux)	controller_list.h
+1bad:1330	XBox360Controller	Rock Band Keyboard (Mustang)	controller_list.h
+1bad:1338	XBox360Controller	Rock Band MIDI Pro Adapter (Keyboard)	controller_list.h
+1bad:1430	XBox360Controller	Rock Band Pro Guitar (Mustang)	controller_list.h
+1bad:1438	XBox360Controller	Rock Band MIDI Pro Adapter (Mustang Guitar)	controller_list.h
+1bad:1530	XBox360Controller	Rock Band Pro Guitar (Squire)	controller_list.h
+1bad:1538	XBox360Controller	Rock Band MIDI Pro Adapter (Squire Guitar)	controller_list.h
 1bad:3010	PS3Controller	Wii RB2 Guitar (Uses PS3 protocol)	controller_list.h
 1bad:3110	PS3Controller	Wii RB2 Drums (Uses PS3 protocol)	controller_list.h
 1bad:3138	PS3Controller	Wii RB3 Midi Pro Adapter - Drums Mode (Uses PS3 protocol)	controller_list.h
@@ -506,6 +539,8 @@
 1bad:fa01	XBox360Controller	MadCatz GamePad	controller_list.h
 1bad:fd00	XBox360Controller	Razer Onza TE	controller_list.h
 1bad:fd01	XBox360Controller	Razer Onza	controller_list.h
+2068:0001	XBox360Controller	Power Gig Guitar	controller_list.h
+2068:0002	XBox360Controller	Power Gig Drums	controller_list.h
 20ab:55ef	XBoxOneController	Unknown Controller	controller_list.h
 20bc:5500	PS3Controller	ShanWan PS3	controller_list.h
 20d6:2001	XBoxOneController	PowerA Xbox Series X EnWired Controller - Black Inline	controller_list.h
@@ -621,6 +656,8 @@
 2c22:2503	Arcade stick	Qanba Dragon Arcade Joystick in PC Mode	SDL_joystick.c
 2c22:2503	XInputPS4Controller	Qanba Dragon Arcade Joystick	controller_list.h
 2dc8:2002	XBoxOneController	8BitDo Ultimate Wired Controller for Xbox	controller_list.h
+2dc8:200a	XBoxOneController	8BitDo M30 Wired Controller for Xbox	controller_list.h
+2dc8:201e	XBoxOneController	8BitDo Pro 2 Wired Controller for Xbox	controller_list.h
 2dc8:3106	XBoxOneController	8BitDo Ultimate Wired Controller. Windows, Android, Switch.	controller_list.h
 2dc8:310a	XBoxOneController	8BitDo Ultimate 2C Wireless Controller	controller_list.h
 2dc8:6000	8BitDoController	8BitDo SF30 Pro Controller in Steam Mode	controller_list.h
@@ -631,7 +668,9 @@
 2dc8:6012	8BitDoController	8BitDo Ultimate 2 Wireless Controller in Steam Mode (Bluetooth)	controller_list.h
 2dc8:6100	8BitDoController	8BitDo SF30 Pro Controller in Steam Mode (Bluetooth)	controller_list.h
 2dc8:6101	8BitDoController	8BitDo SN30 Pro Controller in Steam Mode (Bluetooth)	controller_list.h
+2e24:0423	XBoxOneController	Hyperkin DuchesS	controller_list.h
 2e24:0652	XBoxOneController	Hyperkin Duke	controller_list.h
+2e24:072e	XBoxOneController	Hyperkin Xenon	controller_list.h
 2e24:1618	XBoxOneController	Hyperkin Duke	controller_list.h
 2e24:1688	XBoxOneController	Hyperkin X91	controller_list.h
 2f24:0050	XBoxOneController	Unknown Controller	controller_list.h
@@ -645,6 +684,8 @@
 33dd:0001	SwitchInputOnlyController	ZUIKI MasCon for Nintendo Switch Black	controller_list.h
 33dd:0002	SwitchInputOnlyController	ZUIKI MasCon for Nintendo Switch ??	controller_list.h
 33dd:0003	SwitchInputOnlyController	ZUIKI MasCon for Nintendo Switch Red	controller_list.h
+33dd:0018	SwitchProController	ZUIKI Evotop Switch Wireless	controller_list.h
+33dd:0021	Switch2ProController	ZUIKI Evotop Axis Switch Wireless	controller_list.h
 3416:0301	Wheel	Cammus C5 Wheelbase	SDL_joystick.c
 3416:0302	Wheel	Cammus C12 Wheelbase	SDL_joystick.c
 346e:0000	Wheel	Moza R16/R21 Wheelbase	SDL_joystick.c
@@ -657,7 +698,10 @@
 358a:0104	PS5Controller	Backbone One PlayStation Edition for iOS	controller_list.h
 358a:0304	PS5Controller	Backbone One PlayStation Edition Gen 2	controller_list.h
 362c:0001	Flight stick	Yawman Arrow	SDL_joystick.c
+3651:1000	XBox360Controller	CRKD Guitar	controller_list.h
+3651:6000	XBox360Controller	CRKD Guitar	controller_list.h
 36e6:400f	Wheel	PXN VD6 Wheelbase	SDL_joystick.c
+3964:1082	XBoxOneController	Retro Fighters S4 Pro Wired Xbox Controller	controller_list.h
 7545:0104	PS4Controller	Armor 3 or Level Up Cobra - At least one variant has gyro	controller_list.h
 8380:0003	PS3Controller	BTP 2163	controller_list.h
 8888:0308	PS3Controller	Sony PS3 Controller	controller_list.h
