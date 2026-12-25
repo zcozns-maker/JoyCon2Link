@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 352" width="960" height="352" role="img" aria-labelledby="title desc">
+<title id="title">UCL desktop input routes</title>
+<desc id="desc">UCL can send buttons through a virtual pad and motion through DSU. Direct is a separate route that requires a compatible emulator.</desc>
+<rect width="960" height="352" rx="20" fill="#101a2b"/>
+<g font-family="Arial, sans-serif" fill="#f6f9ff">
+<text x="34" y="43" font-weight="bold" font-size="24">From controller to emulator</text>
+<text x="34" y="75" font-size="17" fill="#bacde5">Use the top two paths together, or choose Direct on a compatible build.</text>
+<g fill="#1e334b" stroke="#476783">
+<rect x="30" y="179" width="153" height="72" rx="12"/>
+<rect x="229" y="179" width="166" height="72" rx="12"/>
+<rect x="770" y="179" width="160" height="72" rx="12"/>
+</g>
+<g stroke-width="3" fill="none" stroke="#70e4d2">
+<path d="M183 215H222 M395 215H431V132H468 M431 215H468 M704 132H738V215H763 M704 215H738"/>
+<path stroke="#ffca78" d="M395 231H431V298H468 M704 298H738V231H763"/>
+</g>
+<path fill="#70e4d2" d="M226 215l-11 -7v14z M472 132l-11 -7v14z M472 215l-11 -7v14z M768 215l-11 -7v14z"/>
+<path fill="#ffca78" d="M472 298l-11 -7v14z M768 231l-11 -7v14z"/>
+<g fill="#173c43" stroke="#70e4d2">
+<rect x="474" y="99" width="230" height="66" rx="10"/>
+<rect x="474" y="182" width="230" height="66" rx="10"/>
+<rect x="474" y="265" width="230" height="66" rx="10" stroke="#ffca78" fill="#3c3228"/>
+</g>
+<g text-anchor="middle" font-size="19" font-weight="bold">
+<text x="106" y="222">Controller</text><text x="312" y="222">UCL desktop</text><text x="850" y="212">Emulator</text>
+<text x="589" y="127">Virtual gamepad</text><text x="589" y="210">DSU</text><text x="589" y="293">Direct receiver</text>
+</g>
+<g text-anchor="middle" font-size="16" fill="#d5e2ef">
+<text x="589" y="150">Buttons and sticks</text><text x="589" y="233">Motion by player slot</text><text x="589" y="316">Per-hand input</text>
+</g></g></svg>

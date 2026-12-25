@@ -1,0 +1,62 @@
+# UCL Core 0.1.0
+
+A header-only C++17 library for emulator authors who already receive Switch 2 controller reports. It runs in your process without the UCL desktop app, Python, a socket or a background service. It has no third-party runtime dependencies.
+
+**What you supply** — device discovery, pairing, USB or BLE transport, controller initialization, reconnects, calibration, player assignments and motor scheduling. Keep your existing presets. If your emulator already decodes the same reports, choose one decoder per device to avoid duplicate input.
+
+## Add to an emulator
+
+Copy this directory to `third_party/ucl-core`. After creating your own target, add these lines to the parent CMake project. Substitute its target name for `my_input`.
+
+```cmake
+add_subdirectory(third_party/ucl-core)
+target_link_libraries(my_input PRIVATE UCL::Core)
+```
+
+Alternatively add the `include` directory to your compiler search path. Keep LICENSE with the source. See [the runnable example](examples/read.cpp).
+
+```cpp
+#include <ucl/core.hpp>
+
+// Own one of these per physical hand. Use one thread or synchronize in the host.
+struct Hand {
+    ucl::UsbDecoder usb;
+    ucl::InputState state;
+    void input(const ucl::Byte* data, std::size_t length, bool via_usb) {
+        auto report = via_usb ? usb.decode(data, length)
+                              : ucl::decode_common(data, length);
+        if (report) state.update(*report, std::chrono::steady_clock::now());
+    }
+    bool a_down() {
+        state.expire(std::chrono::steady_clock::now());
+        return state.sample() && state.sample()->pressed(ucl::Button::A);
+    }
+    void disconnected() {
+        state.disconnect();
+        usb.reset();
+    }
+};
+```
+
+- Pass a common BLE notification without the report ID, or a USB packet **including** ID 0x05, 0x07 (left) or 0x08 (right). Select the correct stream before decoding. A common payload has no signature. Eight bytes suffice for buttons. Check optional fields before use.
+- Common packets use the desktop default offsets. Stick coordinates are raw 12-bit values. Mouse coordinates and distance are raw words. Motion values are signed sensor counts. Field presence describes packet length, not sensor calibration or validity. USB 0x07/08 expose one stick, buttons and estimated power. Packed motion is unavailable there.
+- At each host input poll, expire stale input (250 ms by default) even if no packets arrived. Publish neutral controls when the state is empty. On disconnect release controls immediately and reset counters. The host must detect reconnects.
+- `ucl::rumble(counter, high, low)` returns 17 bytes for a Joy-Con vibration write. Use `ucl::Motor::Pro` as the fourth argument for Pro framing. Band amplitudes clamp to 0–453. Increment the counter per write. Send a zero-level packet to stop, schedule a stop deadline in the host, and cancel pending writes on disconnect. The library never writes to hardware. Check your transport's framing before use.
+
+## Verify before shipping
+
+From this directory run the following in a C++17 build environment with CMake 3.16 or newer.
+
+```sh
+cmake -S . -B build
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
+
+For CMake older than 3.20, run CTest from inside the build directory without `--test-dir`. In the full UCL repository, standalone tests also use Python 3.11+ to compare the desktop codecs. The standalone archive runs the native example and boundary tests. Embedding via add_subdirectory builds neither tests nor examples.
+
+Before claiming hardware support, test both hands, wake and reconnect, buttons held during disconnect, motion orientation, mouse lift and vibration stop on the target platform. Version 0.1.0 has synthetic coverage only. The API is experimental.
+
+## Credits
+
+MIT licensed. Based on JoyCon2Link's report and rumble codecs. Layout references include [Switch 2 controller research](https://github.com/ndeadly/switch2_controller_research), [joycon2android](https://github.com/JoeGeC/joycon2android) and the [SDL Switch 2 driver](https://github.com/libsdl-org/SDL). Independent project, unaffiliated with Nintendo.
