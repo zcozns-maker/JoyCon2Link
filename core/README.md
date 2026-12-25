@@ -22,6 +22,8 @@ if (db) {
 }
 ```
 
+For wheels, throttles, flight sticks, arcade sticks, adapters and instrument controllers, open the adjacent `devices.txt` and call `ucl::catalog::load_devices(stream)`. Each row contains a hardware ID, family, device description and upstream filename. Keep all matching rows. Family names reflect the upstream driver classification and may differ from the physical form.
+
 Entries are reference data. Loading them does not override SDL mappings, permit HID access or install drivers. Keep ambiguous matches separate. Do not use a product name or VID:PID to identify an individual unit. See CREDITS.md for provenance.
 
 ## Preventing duplicate input in an emulator

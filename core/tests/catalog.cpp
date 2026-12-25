@@ -6,7 +6,14 @@
 
 int main(int argc, char** argv) {
     using namespace ucl::catalog;
-    if (argc != 2) return 1;
+    if (argc != 3) return 1;
+    std::ifstream device_file(argv[2]);
+    auto devices = load_devices(device_file);
+    bool guitar = false;
+    for (const auto& device : devices)
+        if (device.hardware_id == "12ba:074b" && device.name.find("Guitar Hero Live") != std::string::npos)
+            guitar = true;
+    if (devices.size() < 664 || !guitar) return 5;
     std::ifstream input(argv[1]);
     auto db = load(input);
     std::set<std::string> names;

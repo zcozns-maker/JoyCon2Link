@@ -7,5 +7,18 @@
   "sha256": "701c4f7ecb5d00a5cb40129aeb225601a1028868e94fa69c6d06d58b5ead322a",
   "mappings": 2310,
   "distinct_names": 963,
-  "status": "Community mappings. UCL support is evaluated separately."
+  "status": "Community mappings. UCL support is evaluated separately.",
+  "devices": {
+    "source": "https://github.com/libsdl-org/SDL",
+    "revision": "f00dc919ca35b9756316e86c4777392de442f9b2",
+    "inputs": [
+      "src/joystick/SDL_joystick.c",
+      "src/joystick/controller_list.h"
+    ],
+    "file": "devices.txt",
+    "license": "SDL-NOTICES.txt",
+    "records": 664,
+    "sha256": "9437b660132c0d219c2eea50d94319075fe4ca000b8ddfc9830259cc3df881cb",
+    "status": "UCL-derived reference index, not a compatibility guarantee"
+  }
 }

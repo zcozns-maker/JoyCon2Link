@@ -53,7 +53,7 @@ def check(desktop=None, sdk=None):
             catalog = root / "core/catalog"
             if not catalog.is_dir():
                 catalog = root / "_internal/core/catalog"
-        for name in ("gamecontrollerdb.txt", "source.json", "LICENSE.txt"):
+        for name in ("gamecontrollerdb.txt", "source.json", "LICENSE.txt", "devices.txt", "SDL-NOTICES.txt"):
             verify(ROOT / "core/catalog" / name, catalog / name)
     if desktop:
         for name in ("LICENSE", "NOTICE", "CREDITS.md", "core/CREDITS.md"):

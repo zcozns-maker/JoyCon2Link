@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from unittest.mock import Mock
 
-from joycon2link.controller_db import hardware_id, mappings, parse, search
+from joycon2link.controller_db import devices, hardware_id, mappings, parse, references, search
 
 
 def test_catalog_provenance_and_matching():
@@ -14,6 +14,13 @@ def test_catalog_provenance_and_matching():
     assert (folder / source["license"]).is_file()
     assert len(mappings()) == source["mappings"]
     assert len({r.name for r in mappings()}) == source["distinct_names"]
+    ref = source["devices"]
+    assert len(references()) == ref["records"]
+    assert (folder / ref["license"]).is_file()
+    raw = (folder / ref["file"]).read_bytes().replace(b"\r\n", b"\n")
+    assert hashlib.sha256(raw).hexdigest() == ref["sha256"]
+    assert any("Guitar Hero Live" in row.name for row in devices("12ba:074b"))
+    assert any("Steam Controller" in row.name for row in devices("28de:1102"))
     assert not hardware_id("xinput")
     assert not list(parse(["not a mapping", "xinput,,platform:Windows,"]))
     assert any(r.name == "Steam Virtual Gamepad" for r in search("28DE:11FF"))
@@ -31,6 +38,10 @@ def test_catalog_keeps_community_records_separate():
     page.find.setText("28de:11ff")
     assert page.table.topLevelItemCount() == len(list(search("28de:11ff")))
     assert not page.challenge.isEnabled() and not page.test.isEnabled()
+    page.filter.setCurrentText("Hardware index")
+    page.find.setText("Flight stick")
+    assert page.table.topLevelItemCount() > 0
+    assert not page.challenge.isEnabled()
     page.find.clear()
     page.filter.setCurrentText("All")
     assert page.test.isEnabled()

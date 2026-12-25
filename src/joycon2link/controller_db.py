@@ -40,16 +40,22 @@ def parse(lines):
 
 
 @lru_cache(maxsize=1)
-def mappings():
+def catalog_dir():
     paths = [resource_root() / "core/catalog"]
     if not getattr(sys, "frozen", False):
         paths.append(Path(sys.prefix) / "share/UCLCore/catalog")
     for directory in paths:
-        try:
-            with (directory / "gamecontrollerdb.txt").open(encoding="utf-8") as handle:
-                return tuple(parse(handle))
-        except (OSError, UnicodeError):
-            continue
+        if (directory / "gamecontrollerdb.txt").is_file():
+            return directory
+    return None
+
+
+@lru_cache(maxsize=1)
+def mappings():
+    directory = catalog_dir()
+    if directory:
+        with (directory / "gamecontrollerdb.txt").open(encoding="utf-8") as handle:
+            return tuple(parse(handle))
     return ()
 
 
@@ -59,4 +65,29 @@ def search(query="", platform=""):
         if platform and platform.casefold() != row.platform.casefold():
             continue
         if term in f"{row.hardware_id} {row.name} {row.guid} {row.platform}".casefold():
+            yield row
+
+
+@dataclass(frozen=True)
+class Reference:
+    hardware_id: str
+    family: str
+    name: str
+    source: str
+
+
+@lru_cache(maxsize=1)
+def references():
+    directory = catalog_dir()
+    if not directory or not (directory / "devices.txt").is_file():
+        return ()
+    with (directory / "devices.txt").open(encoding="utf-8") as handle:
+        return tuple(Reference(*line.rstrip("\n").split("\t"))
+                     for line in handle if not line.startswith("#") and line.count("\t") == 3)
+
+
+def devices(query=""):
+    term = query.casefold().strip()
+    for row in references():
+        if term in f"{row.hardware_id} {row.name} {row.family}".casefold():
             yield row

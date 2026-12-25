@@ -42,4 +42,26 @@ inline std::vector<Mapping> load(std::istream& input) {
     }
     return records;
 }
+struct Device {
+    std::string hardware_id, family, name, source;
+};
+
+inline std::vector<Device> load_devices(std::istream& input) {
+    std::vector<Device> records;
+    std::string line;
+    while (std::getline(input, line)) {
+        if (line.empty() || line.front() == '#') continue;
+        if (line.back() == '\r') line.pop_back();
+        auto a = line.find('\t');
+        if (a != 9 || line[4] != ':') continue;
+        auto b = line.find('\t', a+1);
+        if (b == line.npos || b == a+1) continue;
+        auto c = line.find('\t', b+1);
+        if (c == line.npos || c == b+1 || c+1 == line.size() ||
+            line.find('\t', c+1) != line.npos) continue;
+        records.push_back({line.substr(0,a), line.substr(a+1,b-a-1),
+                           line.substr(b+1,c-b-1), line.substr(c+1)});
+    }
+    return records;
+}
 } // namespace ucl::catalog

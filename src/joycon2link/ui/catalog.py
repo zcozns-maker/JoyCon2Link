@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QComboBox, QLi
     QLabel, QTreeWidget, QTreeWidgetItem, QPushButton, QInputDialog)
 from joycon2link.dev_catalog import catalog, scan, connected, database, Device, identity
 from joycon2link.protocol.report import Button
-from joycon2link.controller_db import search
+from joycon2link.controller_db import devices, search
 from joycon2link.ui.profiles import names_for
 from random import sample
 from time import monotonic
@@ -35,7 +35,7 @@ class Catalog(QWidget):
         self.filter = QComboBox()
         self.filter.addItems(["All","Supported","Partial","Untested","Unsupported","Detected","My tests"])
         if not dongle:
-            self.filter.addItem("Community mappings")
+            self.filter.addItems(["Community mappings", "Hardware index"])
         self.scan_button = QPushButton("Scan adapters" if dongle else "Scan controllers")
         for w in (self.find,self.filter,self.scan_button):
             tools.addWidget(w)
@@ -118,6 +118,16 @@ class Catalog(QWidget):
 
     def render(self):
         self.table.clear()
+        if self.filter.currentText() == "Hardware index":
+            self.rows = {}
+            self.table.setHeaderLabels(["Model", "VID:PID", "Family", "Source"])
+            for device in devices(self.find.text()):
+                item = QTreeWidgetItem([device.name, device.hardware_id, device.family, device.source])
+                item.setToolTip(0, device.name)
+                self.table.addTopLevelItem(item)
+            self.table.setCurrentItem(self.table.topLevelItem(0))
+            self.detail()
+            return
         if self.filter.currentText() == "Community mappings":
             self.rows = {}
             self.table.setHeaderLabels(["Model", "VID:PID", "Platform", "SDL GUID"])
@@ -148,11 +158,15 @@ class Catalog(QWidget):
 
     def detail(self):
         item = self.table.currentItem()
-        if self.filter.currentText() == "Community mappings":
+        if self.filter.currentText() in ("Community mappings", "Hardware index"):
             self.test.setEnabled(False)
             self.review.setEnabled(False)
             self.challenge.setEnabled(False)
             count = self.table.topLevelItemCount()
+            if self.filter.currentText() == "Hardware index":
+                self.info.setText(f"{count} SDL hardware references. Search by name, family or ID. "
+                                  "Shared IDs may have multiple entries. Use Detected to test a device.")
+                return
             self.info.setText(f"{count} SDL GameControllerDB mappings. Search a name, ID, GUID or platform. "
                               "Hover over the GUID for bindings. UCL compatibility is unverified. "
                               "Use Detected for live checks.")
