@@ -205,7 +205,7 @@ def test_ignore_during_blocking_read_releases_pad_without_publishing():
 def test_queued_writes_respect_ignore_before_supervisor_rescan():
     from joycon2link.input.hid_watch import _drain_nowait
 
-    for drain in (_write_loop, _drain_nowait):
+    def check(drain):
         queue, handle, stop = Queue(), Mock(), Event()
         queue.put(b"first")
         queue.put(b"second")
@@ -215,3 +215,6 @@ def test_queued_writes_respect_ignore_before_supervisor_rescan():
         args = ("pad",) if drain is _write_loop else ()
         drain(*args, handle, queue, stop, lambda: "pad" in ignored)
         handle.write.assert_called_once_with(b"first")
+
+    check(_write_loop)
+    check(_drain_nowait)
