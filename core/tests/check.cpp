@@ -1,4 +1,5 @@
 #include <ucl/core.hpp>
+#include <ucl/mapped.hpp>
 #include <ucl/rumble.hpp>
 #include <iostream>
 #include <string>
@@ -65,7 +66,27 @@ int main() {
     // Optional batch input for the cross-language checks.
     char op;
     while (std::cin >> op) {
-        if (op == 'r') {
+        if (op == 'm') {
+            MappedInput input;
+            unsigned bits;
+            double deadzone;
+            if (!(std::cin >> bits >> deadzone)) return 2;
+            for (std::size_t i=0; i<input.buttons.size(); ++i)
+                input.buttons[i] = (bits & (1u << i)) != 0;
+            for (auto& axis : input.axes) {
+                std::int16_t raw;
+                if (!(std::cin >> raw)) return 2;
+                axis = raw;
+            }
+            auto report = decode_mapped(input, deadzone);
+            CHECK(report && report->mapped);
+            const auto& m = *report->mapped;
+            CHECK(m.left && m.right && m.zl && m.zr);
+            std::cout << report->buttons;
+            for (auto stick : {*m.left, *m.right})
+                for (auto axis : stick) std::cout << ' ' << std::lround(axis * 32768);
+            for (auto trigger : {*m.zl, *m.zr}) std::cout << ' ' << std::lround(trigger * 32767);
+        } else if (op == 'r') {
             int counter, high, low, pro;
             if (!(std::cin >> counter >> high >> low >> pro)) return 2;
             for (auto v : rumble(Byte(counter), high, low, pro ? Motor::Pro : Motor::JoyCon))

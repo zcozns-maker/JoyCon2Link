@@ -34,9 +34,11 @@ def drawing_kind(info: dict) -> str:
     source = str(info.get("source") or "")
     kind = str(info.get("kind") or "")
     product = int(info.get("product") or 0)
-    if product in DUALSENSE_PIDS:
+    # Product IDs are vendor-local. Older snapshots can omit the vendor.
+    sony = int(info.get("vendor") or 0) in (0, 0x054c)
+    if sony and product in DUALSENSE_PIDS:
         return DUALSENSE
-    if kind == "ds4" or product in DS4_PIDS:
+    if kind == "ds4" or (sony and product in DS4_PIDS):
         return DS4
     if model in {"left", "right"}:
         joycon1 = source == "hid" or product in JOYCON1_PIDS
@@ -89,11 +91,16 @@ def view_state(info: dict) -> ViewState:
             return 1.0
         return value
 
-    touches = tuple(
-        (float(point[0]), float(point[1]))
-        for point in (info.get("touches") or ())
-        if isinstance(point, (tuple, list)) and len(point) >= 2
-    )
+    touches = []
+    for point in info.get("touches") or ():
+        if not isinstance(point, (tuple, list)) or len(point) < 2:
+            continue
+        try:
+            u, v = float(point[0]), float(point[1])
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if 0. <= u <= 1. and 0. <= v <= 1.:
+            touches.append((u, v))
     bar = info.get("lightbar") or (70, 140, 255)
     return ViewState(
         pressed=pressed,
@@ -101,7 +108,7 @@ def view_state(info: dict) -> ViewState:
         right=_stick(info.get("right_stick"), deadzone),
         trigger_l=travel(0, "ZL"),
         trigger_r=travel(1, "ZR"),
-        touches=touches,
+        touches=tuple(touches),
         deadzone=max(0.0, deadzone),
         lightbar=(int(bar[0]), int(bar[1]), int(bar[2])),
     )

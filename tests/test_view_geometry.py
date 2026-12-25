@@ -22,3 +22,18 @@ def test_invalid_axes_do_not_pin_sticks_or_poison_future_frames():
         gyro = (30., 0., 0.)
         expected = step_attitude(IDENTITY, gyro, None, .016)
         assert step_attitude(IDENTITY, gyro, (0., invalid, 0.), .016) == expected
+
+
+def test_product_ids_do_not_select_another_vendors_geometry():
+    from joycon2link.ui.view_model import drawing_kind
+
+    for pid in (0x05c4, 0x0ce6):
+        pad = {"model": "pro", "kind": "generic", "vendor": 0x1234, "product": pid}
+        assert drawing_kind(pad) == "pro"
+        for vid in (0, 0x054c):
+            assert drawing_kind(dict(pad, vendor=vid)) == ("ds4" if pid == 0x05c4 else "dualsense")
+
+
+def test_invalid_touch_points_do_not_escape_the_touchpad():
+    points = [(0., 1.), (math.nan, .5), (1., 1.5), (None, .5), (-.2, .1), (.3, .4)]
+    assert view_state({"touches": points}).touches == ((0., 1.), (.3, .4))

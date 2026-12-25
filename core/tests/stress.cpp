@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include <ucl/ble.hpp>
+#include <ucl/mapped.hpp>
 #include <ucl/player.hpp>
 #include <ucl/usb.hpp>
 #include <iostream>
@@ -36,14 +37,17 @@ int main() {
         payload[5] = 2;
         CHECK(wired.accept(payload.data(), payload.size(), tick+1ms) == usb::Event::input);
         CHECK(wireless && wired.sample() && wireless->power && wireless->power->millivolts == 3250);
-        Report mapped{};
-        mapped.buttons = 4;
-        mapped.mapped = MappedAxes{};
-        mapped.mapped->zr = 0.75f;
+        MappedInput raw_pad;
+        raw_pad.buttons[0] = true; // South
+        raw_pad.axes[0] = 181;
+        raw_pad.axes[1] = 16383;
+        raw_pad.axes[5] = (i % 2) ? 11469 : 11468;
+        if (i % 2) raw_pad.axes[2] = 32767; // Incomplete pair stays absent.
+        auto mapped = decode_mapped(raw_pad, .5);
         CHECK(fourth && !mixed.claim(104));
         CHECK(mixed.update(101, *wireless, tick));
         CHECK(mixed.update(102, *wired.sample(), tick+1ms));
-        CHECK(mixed.update(103, mapped, tick+1ms));
+        CHECK(mapped && mixed.update(103, *mapped, tick+1ms));
         auto old_route = *fourth;
         // Alternate BLE and actual per-hand USB decoding. A truncated
         // transfer must not advance the grip counter or replace the route.
@@ -69,12 +73,18 @@ int main() {
         CHECK(!mixed.close(old_route));
         for (int slot = 0; slot < 4; ++slot) {
             auto sample = mixed.sample(slot, Part::Full);
-            CHECK(sample && sample->buttons == (1u << slot));
+            auto expected = 1u << slot;
+            if (slot == 2 && i % 2) expected |= static_cast<unsigned>(Button::ZR);
+            CHECK(sample && sample->buttons == expected);
             if (slot == 3) {
                 CHECK(sample->right && sample->right->x == (i % 2 ? 4095 : 0));
                 CHECK(bool(sample->motion) == (i % 2 == 0));
             }
-            if (slot == 2) CHECK(sample->mapped && sample->mapped->zr == 0.75f);
+            if (slot == 2) {
+                CHECK(sample->mapped && sample->mapped->zr == *raw_pad.axes[5] / 32767.f);
+                CHECK(sample->mapped->left == MappedAxes::Pair{} && !sample->mapped->right);
+                CHECK(!sample->mapped->zl && !sample->motion);
+            }
         }
         // Malformed frames on two paths must not extend either lifetime.
         CHECK(!radio.receive(payload.data()+1, 7, tick+249ms));

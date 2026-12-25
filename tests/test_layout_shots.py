@@ -232,3 +232,46 @@ def test_sideways_orbit_follows_screen_drag_and_resets_on_replacement():
     finally:
         canvas.close()
         app.processEvents()
+
+
+def test_touch_markers_stay_on_the_projected_pad(monkeypatch):
+    from joycon2link.ui import depth
+    from joycon2link.ui.view_model import view_state
+
+    app = QApplication.instance() or QApplication([])
+    canvas = PadCanvas()
+    points = [(u, v) for u in (0., .5, 1.) for v in (0., .5, 1.)]
+    canvas.state = view_state({"touches": points})
+    original = depth.Model.draw
+    paths = []
+
+    def record(self, path, z, *args, **kwargs):
+        original(self, path, z, *args, **kwargs)
+        paths.append(self.p.worldTransform().map(path))
+
+    original_touch = depth.Model.touch
+    frames = []
+
+    def capture(self):
+        paths.clear()
+        original_touch(self)
+        frames.append((paths[0], paths[-len(points):]))
+
+    monkeypatch.setattr(depth.Model, "draw", record)
+    monkeypatch.setattr(depth.Model, "touch", capture)
+    try:
+        for kind in ("ds4", "dualsense"):
+            canvas.kind = kind
+            canvas._apply_size()
+            for size in canvas._limits():
+                canvas.resize(*size)
+                for solid, orbit in ((False, (0., 0.)), (True, (.8, .8)), (True, (-.66, -.47))):
+                    canvas.depth, canvas.orbit = solid, orbit
+                    frames.clear()
+                    assert not canvas.grab().isNull()
+                    assert frames
+                    pad, markers = frames[-1]
+                    assert all(pad.contains(marker) for marker in markers), (kind, size, orbit)
+    finally:
+        canvas.close()
+        app.processEvents()

@@ -221,7 +221,7 @@ class HidWatcher:
         self.hub.note(f"HID {device.product_name or device.ident} online")
 
     def _ingest(self, device: HidDevice, report: bytes, writer=None) -> None:
-        if not report:
+        if not report or device.ident in self.cfg.ignored_devices:
             return
         self._note_raw(device, report)
         self.hub.record_hid_bytes(device.ident, report)
@@ -256,6 +256,8 @@ class HidWatcher:
         if isinstance(self.hub, Hub):
             remember_pad(self.hub, device.ident,
                          pad_label(device.product_name, device.vendor, device.product, sample.kind))
+        if device.ident in self.cfg.ignored_devices:
+            return
         self.hub.on_hid_sample(
             device.ident,
             model=model,
@@ -481,9 +483,14 @@ class HidWatcher:
         share_reader = False
         outgoing: queue.Queue[bytes | None] = queue.Queue()
 
+        ident = device.ident
+
+        def relinquished():
+            return self._stop.is_set() or ident in self.cfg.ignored_devices
+
         def enqueue(_path, payload):
             nonlocal writer_started, share_reader
-            if stop.is_set() or self._stop.is_set():
+            if stop.is_set() or relinquished():
                 return
             # Don't take a second HID handle on input-only devices. Some
             # drivers limit the number of clients that can open the pad.
@@ -494,7 +501,7 @@ class HidWatcher:
                     writer.open_path(path)
                     threading.Thread(
                         target=_drain_writes,
-                        args=(device.ident, writer, outgoing, stop),
+                        args=(ident, writer, outgoing, stop, relinquished),
                         name=f"hid-out-{device.product:04x}",
                         daemon=True,
                     ).start()
@@ -511,6 +518,8 @@ class HidWatcher:
             outgoing.put(payload)
 
         try:
+            if stop.is_set() or relinquished():
+                return
             reader.open_path(path)
             try:
                 reader.set_nonblocking(False)
@@ -519,20 +528,25 @@ class HidWatcher:
             device.descriptor = _descriptor(reader)
             if device.descriptor:
                 log.info("HID %s report descriptor %d bytes", device.ident, len(device.descriptor))
-            if stop.is_set() or self._stop.is_set():
+            if stop.is_set() or relinquished():
                 return
             self.machine.remember(device.ident)
             self._open_and_init(device, enqueue)
             last_report = time.monotonic()
-            while not stop.is_set() and not self._stop.is_set():
+            while not stop.is_set() and not relinquished():
                 if share_reader:
-                    _drain_nowait(reader, outgoing, stop)
+                    _drain_nowait(reader, outgoing, stop, relinquished)
+                    if stop.is_set() or relinquished():
+                        break
                 try:
                     report = self.read_report(reader)
                 except Exception:
                     log.info("HID read ended for %s", device.ident)
                     break
-                if report and not stop.is_set() and not self._stop.is_set():
+                # The reader may have been handed off during the blocking read.
+                if stop.is_set() or relinquished():
+                    break
+                if report:
                     last_report = time.monotonic()
                     self._ingest(device, report, enqueue)
                 elif device.ident in self._streaming and time.monotonic() - last_report > 5:
@@ -570,20 +584,20 @@ def _descriptor(handle) -> bytes:
     return bytes(data or b"")
 
 
-def _drain_writes(ident: str, handle, outgoing: queue.Queue, stop: threading.Event) -> None:
+def _drain_writes(ident: str, handle, outgoing: queue.Queue, stop: threading.Event, relinquished=None) -> None:
     try:
-        _write_loop(ident, handle, outgoing, stop)
+        _write_loop(ident, handle, outgoing, stop, relinquished)
     finally:
         handle.close()
 
 
-def _write_loop(ident: str, handle, outgoing: queue.Queue, stop: threading.Event) -> None:
+def _write_loop(ident: str, handle, outgoing: queue.Queue, stop: threading.Event, relinquished=None) -> None:
     while not stop.is_set():
         try:
             payload = outgoing.get(timeout=0.2)
         except queue.Empty:
             continue
-        if payload is None or stop.is_set():
+        if payload is None or stop.is_set() or (relinquished and relinquished()):
             return
         try:
             handle.write(bytes(payload))
@@ -591,11 +605,13 @@ def _write_loop(ident: str, handle, outgoing: queue.Queue, stop: threading.Event
             log.info("HID write failed %s: %s", ident, exc)
 
 
-def _drain_nowait(handle, outgoing: queue.Queue, stop: threading.Event) -> None:
+def _drain_nowait(handle, outgoing: queue.Queue, stop: threading.Event, relinquished=None) -> None:
     while not stop.is_set():
         try:
             payload = outgoing.get_nowait()
         except queue.Empty:
+            return
+        if payload is None or stop.is_set() or (relinquished and relinquished()):
             return
         try:
             handle.write(bytes(payload))

@@ -5,6 +5,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+from joycon2link.input import sdl
 from joycon2link.protocol.report import parse_input_report
 from joycon2link.protocol.rumble import encode_band_packet, encode_rumble_packet
 from joycon2link.protocol.usb_report import Model, SpecificReport
@@ -75,6 +76,26 @@ for pro in (0, 1):
     for amplitude in (-1024, -1, 0, 1, 452, 453, 454, 1023, 1024, 65535):
         packet = encode_rumble_packet(99, amplitude, pro=bool(pro))
         cases.append((f"r 99 {amplitude} {amplitude} {pro}", " ".join(map(str, packet))))
+
+def add_mapped(mask, axes, deadzone):
+    buttons = [bool(mask & (1 << i)) for i in range(len(sdl.KEYS))]
+    bits, left, right, triggers = sdl.decode(buttons, axes, deadzone)
+    # Desktop uses Xbox face names for SDL, Core uses Nintendo. Compare
+    # physical positions, preserving every non-face bit from the decoder.
+    bits = (bits & ~15) | ((bits & 5) << 1) | ((bits & 10) >> 1)
+    sticks = [round(axis * 32768) for axis in (*left, *right)]
+    travel = [round(value * 32767) for value in triggers]
+    command = f"m {mask} {deadzone} " + " ".join(map(str, axes))
+    cases.append((command, " ".join(map(str, [bits, *sticks, *travel]))))
+
+
+for bit in range(len(sdl.KEYS)):
+    add_mapped(1 << bit, [0] * 6, 0.)
+for x, y, zone in [(181, 16383, .5), (0, 16384, .5), (581, 3889, .12), (1613, 6352, .2)]:
+    add_mapped(0, [x, y, -y, -x, 11468, 11469], zone)
+for _ in range(1024):
+    add_mapped(rng.randrange(1 << 18), [rng.randrange(-32768, 32768) for _ in range(6)],
+               rng.choice([0., .06, .12, .2, .5]))
 
 result = subprocess.run([sys.argv[1]], check=True, capture_output=True, text=True,
                         input="".join(command+"\n" for command, _ in cases), timeout=30)

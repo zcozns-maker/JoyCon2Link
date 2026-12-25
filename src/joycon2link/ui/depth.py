@@ -291,7 +291,11 @@ class Model:
             for hole in range(6-row):
                 self.draw(oval(x+(hole-(5-row)/2)*5,(89 if self.sense else 80)+row*4,1.5),2,"#08090b","#86909c",.38)
         for u,v in self.state.touches:
-            self.draw(oval(x-49+98*u,(27 if self.sense else 21)+50*v,3),4,HOT,None,active=True)
+            # Keep the entire marker inside the rounded edge, on the
+            # touch surface itself so orbiting cannot shift it off the pad.
+            half_width = 54 - 8*v if self.sense else 46
+            y = 27 + 50*v if self.sense else 24 + 44*v
+            self.draw(oval(x+(2*u-1)*half_width, y, 3), 2, HOT, None, active=True)
 
     def rail(self):
         left = self.kind.endswith("-l")

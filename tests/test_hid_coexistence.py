@@ -165,3 +165,53 @@ def test_real_player_reorder_still_recreates_in_requested_order():
     second.unplug.assert_called_once()
     assert list(pads._devices) == ["two", "one"]
     pads.close()
+
+
+def test_shared_reader_discards_pending_output_on_handoff():
+    from joycon2link.input.hid_watch import _drain_nowait
+
+    handle, outgoing, stop = Mock(), Mock(), Event()
+
+    def stop_before_write():
+        stop.set()
+        return b"old"
+
+    outgoing.get_nowait.side_effect = stop_before_write
+    _drain_nowait(handle, outgoing, stop)
+    handle.write.assert_not_called()
+
+
+def test_ignore_during_blocking_read_releases_pad_without_publishing():
+    watcher = HidWatcher(AppConfig(), Mock(controllers={}))
+    device = HidDevice("pad", 0x054c, 0x0ce6, "test", "DualSense")
+    hid = Mock()
+    reader = hid.device.return_value
+    reader.get_report_descriptor.return_value = b""
+
+    def ignore(*args):
+        if device.ident in watcher.cfg.ignored_devices:
+            raise OSError("unexpected second read")
+        watcher.cfg.ignored_devices.add(device.ident)
+        return b"\x31" + bytes(77)
+
+    reader.read.side_effect = ignore
+    watcher._read_loop(device, hid, Event())
+    watcher.hub.record_hid_bytes.assert_not_called()
+    watcher.hub.on_hid_sample.assert_not_called()
+    reader.read.assert_called_once()
+    reader.close.assert_called_once_with()
+
+
+def test_queued_writes_respect_ignore_before_supervisor_rescan():
+    from joycon2link.input.hid_watch import _drain_nowait
+
+    for drain in (_write_loop, _drain_nowait):
+        queue, handle, stop = Queue(), Mock(), Event()
+        queue.put(b"first")
+        queue.put(b"second")
+        queue.put(None)
+        ignored = set()
+        handle.write.side_effect = lambda payload: ignored.add("pad")
+        args = ("pad",) if drain is _write_loop else ()
+        drain(*args, handle, queue, stop, lambda: "pad" in ignored)
+        handle.write.assert_called_once_with(b"first")
