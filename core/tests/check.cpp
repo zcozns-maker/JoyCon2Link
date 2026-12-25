@@ -1,4 +1,5 @@
 #include <ucl/core.hpp>
+#include <ucl/rumble.hpp>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -25,6 +26,32 @@ int main() {
     usb.reset();
     InputState a, b;
     const auto now = std::chrono::steady_clock::now();
+    RumbleStream hand, pro(Motor::Pro);
+    CHECK(!hand.poll(now));
+    hand.set(80, 300, now + 50ms);
+    pro.set(-5, 700, now + 5ms);
+    CHECK(hand.poll(now) == rumble(1, 80, 300));
+    CHECK(pro.poll(now) == rumble(1, 0, 453, Motor::Pro));
+    CHECK(pro.poll(now + 5ms) == rumble(2, 0, 0, Motor::Pro));
+    CHECK(!pro.poll(now + 6ms));
+    hand.set(10, 20, now + 15ms);
+    CHECK(!hand.poll(now + 11ms));
+    CHECK(hand.poll(now + 12ms) == rumble(2, 10, 20));
+    CHECK(hand.poll(now + 15ms) == rumble(3, 0, 0));
+    CHECK(!hand.poll(now + 16ms));
+    hand.set(200, 100, now + 17ms);
+    CHECK(!hand.poll(now + 20ms));
+    hand.set(100, 101, now + 10s);
+    for (int i = 0; i < 260; ++i)
+        CHECK(hand.poll(now + 21ms + i * 12ms) == rumble(Byte(4 + i), 100, 101));
+    hand.set(0, 0, now + 10s);
+    CHECK(hand.poll(now + 3130ms) == rumble(8, 0, 0));
+    CHECK(hand.stop() == rumble(9, 0, 0));
+    hand.set(20, 30, now + 10s);
+    hand.disconnect();
+    CHECK(!hand.poll(now + 4s));
+    hand.set(1, 2, now + 10s);
+    CHECK(hand.poll(now + 5s) == rumble(1, 1, 2));
     a.update(*first,now);
     b.update(*first,now+100ms);
     CHECK(!a.expire(now+249ms) && a.expire(now+250ms));

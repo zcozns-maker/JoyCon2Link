@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include <ucl/player.hpp>
+#include <ucl/rumble.hpp>
 using namespace ucl;
 using namespace std::chrono_literals;
 #define CHECK(expr) do { if (!(expr)) return __LINE__; } while (false)
@@ -10,6 +11,11 @@ int main() {
     static_assert(label(Layout::Unknown, Face::East) == "East");
     PlayersTable<2> table;
     PlayersTable<2>::Time t{};
+    RumbleStream motor(Motor::Pro);
+    motor.set(120, 300, t + 250ms);
+    CHECK(motor.poll(t) == rumble(1, 120, 300, Motor::Pro));
+    CHECK(motor.poll(t + 250ms) == rumble(2, 0, 0, Motor::Pro));
+    CHECK(!motor.poll(t + 251ms));
     CHECK(!table.reserve(0, 0, Part::Left));
     CHECK(!table.reserve(1, 2, Part::Left));
     CHECK(table.reserve(1, 0, Part::Left));

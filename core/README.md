@@ -141,6 +141,30 @@ struct Hand {
 - At each host input poll, expire stale input (250 ms by default) even if no packets arrived. Publish neutral controls when the state is empty. On disconnect release controls immediately and reset counters. The host must detect reconnects.
 - `ucl::rumble(counter, high, low)` returns 17 bytes for a Joy-Con vibration write. Use `ucl::Motor::Pro` as the fourth argument for Pro framing. Band amplitudes clamp to 0–453. Increment the counter per write. Send a zero-level packet to stop, schedule a stop deadline in the host, and cancel pending writes on disconnect. The library never writes to hardware. Check your transport's framing before use.
 
+## Timed Bluetooth rumble
+
+Use one `ucl::RumbleStream` per connected Joy-Con 2 or Pro Controller 2 on the thread that owns the Bluetooth connection. Keep the object between updates. Calling `set` starts or replaces an effect. Call `poll` every few milliseconds even when the game stops sending commands.
+
+```cpp
+#include <ucl/rumble.hpp>
+using Clock = std::chrono::steady_clock;
+ucl::RumbleStream left;  // For Pro, construct with ucl::Motor::Pro.
+
+// When the game requests vibration
+void play() {
+    left.set(120, 300, Clock::now() + std::chrono::milliseconds(250));
+}
+
+// Called by the host on each transport tick
+template<class Write>
+void tick(Write write) {
+    if (auto packet = left.poll(Clock::now()))
+        write(*packet);
+}
+```
+
+The host writes the 17 bytes to the correct vibration characteristic. Copy the packet if the write is asynchronous. Core refreshes at most once every 12 ms and returns one stop packet on the first poll at or after expiry. A stalled host cannot send that stop. For immediate cancellation, write `left.stop()` while connected. On link loss, cancel queued writes and call `left.disconnect()` to discard stale feedback. No desktop app or second connection is required.
+
 ## Verify before shipping
 
 From this directory run the following in a C++17 build environment with CMake 3.16 or newer.
