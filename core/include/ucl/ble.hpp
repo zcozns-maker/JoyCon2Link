@@ -35,7 +35,7 @@ enum class Action { None, Connect, Activate, Close };
 class Session {
     using Time = std::chrono::steady_clock::time_point;
     Phase phase_ = Phase::Idle;
-    Time deadline{};
+    Time deadline{}, activated{};
     unsigned retries = 0;
     InputState input;
     std::uint64_t reports_ = 0;
@@ -71,10 +71,9 @@ public:
     }
     bool receive(const Byte* data, std::size_t size, Time now) noexcept {
         if ((phase_ != Phase::Activating && phase_ != Phase::Streaming) ||
-            now >= deadline) return false;
+            now < activated || now >= deadline) return false;
         auto sample = decode_common(data, size);
-        if (!sample) return false;
-        input.update(*sample, now);
+        if (!sample || !input.try_update(*sample, now)) return false;
         ++reports_;
         phase_ = Phase::Streaming;
         deadline = now + std::chrono::seconds(3);
@@ -90,6 +89,7 @@ public:
                 return Action::Connect;
             case Phase::Waiting:
                 phase_ = Phase::Activating;
+                activated = now;
                 deadline = now + std::chrono::seconds(5);
                 return Action::Activate;
             case Phase::Connecting:

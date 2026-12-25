@@ -38,18 +38,6 @@ private:
         InputState state{};
         std::uint64_t owner{};
         bool routed{};
-        std::optional<Time> earliest;
-
-        bool accept(const Report& report, Time now) noexcept {
-            if (earliest && now < *earliest) return false;
-            state.update(report, now);
-            earliest = now;
-            return true;
-        }
-        void reset_input() noexcept {
-            state.disconnect();
-            earliest.reset();
-        }
     };
     std::array<std::array<Entry,3>, Players> assignments{};
     std::uint64_t next_generation = 1;
@@ -76,14 +64,14 @@ public:
     bool update(Key key, const Report& report, Time now) noexcept {
         auto* e = find(key);
         if (!e || e->routed) return false;
-        return e->accept(report, now);
+        return e->state.try_update(report, now);
     }
     // The host maps all aliases of one physical hand to one key. Only the
     // selected input path receives this token. Keep it with that connection.
     std::optional<Route> claim(Key key) noexcept {
         auto* e = find(key);
         if (!e || e->owner || !next_generation) return std::nullopt;
-        e->reset_input();
+        e->state.disconnect();
         e->routed = true;
         e->owner = next_generation++;
         return Route{key, e->owner};
@@ -91,7 +79,7 @@ public:
     bool submit(Route route, const Report& report, Time now) noexcept {
         auto* e = find(route.key);
         if (!e || !route.generation || e->owner != route.generation) return false;
-        return e->accept(report, now);
+        return e->state.try_update(report, now);
     }
     // Switch only when the replacement's first complete report is ready.
     // Old callbacks cannot close the replacement or overwrite its sample.
@@ -99,21 +87,21 @@ public:
                                                 Time now) noexcept {
         auto* e = find(current.key);
         if (!e || !current.generation || e->owner != current.generation ||
-            !next_generation || !e->accept(first, now)) return std::nullopt;
+            !next_generation || !e->state.try_update(first, now)) return std::nullopt;
         e->owner = next_generation++;
         return Route{current.key, e->owner};
     }
     bool close(Route route) noexcept {
         auto* e = find(route.key);
         if (!e || !route.generation || e->owner != route.generation) return false;
-        e->reset_input();
+        e->state.disconnect();
         e->owner = 0;
         return true;
     }
     void disconnect(Key key) noexcept {
         if (auto* e = find(key)) {
             e->owner = 0;
-            e->reset_input();
+            e->state.disconnect();
         }
     }
     void release(Key key) noexcept {
@@ -122,7 +110,7 @@ public:
     void expire(Time now, std::chrono::milliseconds timeout = std::chrono::milliseconds(250)) noexcept {
         for (auto& group : assignments)
             for (auto& e : group)
-                if (e.state.expire(now, timeout)) e.earliest = now;
+                e.state.expire(now, timeout);
     }
     std::optional<Report> sample(std::size_t player, Part part) const noexcept {
         auto index = static_cast<unsigned>(part);

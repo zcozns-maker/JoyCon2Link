@@ -49,6 +49,11 @@ int main() {
             raw[1] = Byte(i / 2);
             CHECK(grip.accept(raw.data(), raw.size(), tick+1ms) == usb::Event::input);
             CHECK(grip.sample() && grip.sample()->counter == unsigned(i / 2));
+            // Rejected callbacks cannot contaminate the next USB count,
+            // including when the device counter wraps from 255 to zero.
+            raw[1] = Byte(i / 2 - 1);
+            raw[3] = 0;
+            CHECK(grip.accept(raw.data(), raw.size(), tick) == usb::Event::invalid);
             next = *grip.sample();
         }
         fourth = mixed.handoff(old_route, next, tick+1ms);

@@ -24,6 +24,8 @@ public:
     explicit Stream(Hand side) : hand(side) {}
     using Time = std::chrono::steady_clock::time_point;
     Event accept(const Byte* data, std::size_t n, Time now) {
+        // The per-hand decoder advances its counter as it parses.
+        if (!state.can_update(now)) return Event::invalid;
         if (data && n && ((data[0]==5 && n==64) ||
             (data[0]==(hand==Hand::left ? 7 : 8) && n>=9))) {
             if (auto r = decoder.decode(data,n)) {

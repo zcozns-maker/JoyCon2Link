@@ -200,3 +200,35 @@ def test_trigger_fill_and_bumper_geometry(monkeypatch):
     finally:
         canvas.close()
         app.processEvents()
+
+
+def test_sideways_orbit_follows_screen_drag_and_resets_on_replacement():
+    from types import SimpleNamespace
+    from PySide6.QtCore import QPointF
+
+    app = QApplication.instance() or QApplication([])
+    canvas = PadCanvas()
+    canvas.depth = True
+
+    def drag(dx, dy):
+        canvas.orbit = (0., 0.)
+        canvas.mousePressEvent(SimpleNamespace(button=lambda: Qt.LeftButton, position=QPointF))
+        delta = QPointF(dx * canvas.width(), dy * canvas.height())
+        canvas.mouseMoveEvent(SimpleNamespace(position=lambda: delta))
+        canvas.mouseReleaseEvent(None)
+        return canvas.orbit
+
+    try:
+        for side, sign in (("left", -1), ("right", 1)):
+            canvas.set_sample({"model": side, "address": side, "mode": "sideways"})
+            assert canvas.orbit == (0., 0.)
+            assert drag(.125, 0) == (0., sign * .25)
+            assert drag(0, .125) == (sign * .25, 0.)
+        canvas.set_sample({"model": "pro", "address": "pro"})
+        assert canvas.orbit == (0., 0.)
+        assert drag(.125, .125) == (.25, -.25)
+        canvas.depth = False
+        assert drag(.125, .125) == (0., 0.)
+    finally:
+        canvas.close()
+        app.processEvents()

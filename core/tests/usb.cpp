@@ -16,13 +16,20 @@ int main() {
     TEST(!a.sample() && b.sample());
     TEST(b.tick(t+350ms)==Event::expired);
     report[0]=5;
-    TEST(a.accept(report,63,t)==Event::invalid);
-    TEST(a.accept(report,64,t)==Event::input && a.sample()->motion);
+    TEST(a.accept(report,64,t+249ms)==Event::invalid && !a.sample());
+    TEST(a.accept(report,63,t+250ms)==Event::invalid);
+    TEST(a.accept(report,64,t+250ms)==Event::input && a.sample()->motion);
     a.reset();
     TEST(!a.sample());
     report[0]=7;
     TEST(a.accept(report,9,t)==Event::input && a.sample()->counter==0);
     TEST(a.accept(nullptr,0,t)==Event::invalid);
+    report[1]=251;
+    TEST(a.accept(report,9,t+2ms)==Event::input);
+    report[1]=250;
+    TEST(a.accept(report,9,t+1ms)==Event::invalid && a.sample()->counter==1);
+    report[1]=252;
+    TEST(a.accept(report,9,t+2ms)==Event::input && a.sample()->counter==2);
     try { Connection invalid({Hand::left,"invalid"}); return 1; }
     catch (const std::exception&) {}
 }

@@ -177,3 +177,39 @@ def test_sdl_partial_trigger_travel_survives_digital_threshold():
         assert ("ZR" in frame.pressed) == (right > 11468)
     digital = view_state({"physical_buttons": int(sdl.Button.ZL), "triggers": (0., 0.)})
     assert digital.trigger_l == 1. and digital.trigger_r == 0.
+
+
+def test_steam_owner_survives_lower_id_alias_and_failed_reopen(monkeypatch):
+    paths = {2: b"usb/a", 3: b"usb/b"}
+    reader = make_reader(monkeypatch, paths)
+    reader.pump()
+    api = reader.api
+    key = reader.pads[2][1]
+    reader.next_scan = float("inf")
+    api.GetGamepadSteamHandle.side_effect = lambda i: (1 << 42) if i == 2 else 0
+    reader.pump()
+    paths[1] = paths[2]
+    reader.scan()
+    assert set(reader.pads) == {3}
+    api.OpenGamepad.side_effect = lambda i: None if i == 2 else i
+    reader.scan()
+    assert set(reader.pads) == {3}
+    assert call(1) not in api.OpenGamepad.call_args_list
+    api.OpenGamepad.side_effect = lambda i: i
+    api.GetGamepadSteamHandle.side_effect = None
+    reader.scan()
+    assert set(reader.pads) == {2, 3} and reader.pads[2][1] == key
+    reader.close()
+
+
+def test_steam_reservation_ends_on_device_removal(monkeypatch):
+    paths = {2: b"usb/a"}
+    reader = make_reader(monkeypatch, paths)
+    reader.api.GetGamepadSteamHandle.side_effect = lambda i: int(i == 2)
+    reader.scan()
+    assert not reader.pads
+    del paths[2]
+    paths[1] = b"usb/a"
+    reader.scan()
+    assert set(reader.pads) == {1}
+    reader.close()

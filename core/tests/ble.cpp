@@ -28,12 +28,18 @@ int main() {
     CHECK(!s.receive(data,16,t));
     CHECK(s.tick(t+499ms) == Action::None);
     CHECK(s.tick(t+500ms) == Action::Activate);
+    CHECK(!s.receive(data,16,t+499ms));
     CHECK(!s.receive(data,7,t+501ms));
     data[0] = 0x15;
     data[4] = 8;
     CHECK(s.receive(data,16,t+501ms));
     CHECK(s.sample()->pressed(ucl::Button::A));
+    data[4] = 0;
+    CHECK(!s.receive(data,16,t+500ms));
+    CHECK(s.sample()->pressed(ucl::Button::A) && s.reports() == 1);
     CHECK(s.tick(t+751ms) == Action::None && !s.sample());
+    CHECK(!s.receive(data,16,t+750ms) && !s.sample() && s.reports() == 1);
+    CHECK(s.receive(data,16,t+751ms));
     CHECK(s.receive(data,16,t+800ms));
     s.failed(t+801ms);
     CHECK(!s.sample() && !s.receive(data,16,t+802ms));

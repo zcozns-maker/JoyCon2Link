@@ -152,6 +152,8 @@ class PadCanvas(QWidget):
     def set_sample(self, info: dict) -> None:
         address = info.get("address", "")
         if address != self.address:
+            self._drag = None
+            self.orbit = (0., 0.)
             self.reset_attitude()
         self.address = address
         self._visual = {k:info[k] for k in ("deadzone", "lightbar") if k in info}
@@ -168,6 +170,7 @@ class PadCanvas(QWidget):
         accel = motion.get("accel")
         self._accel = tuple(float(part) for part in accel) if accel else None
         if previous != (self.kind, self.sideways):
+            self._drag = None
             self._apply_size()
         if self.active:
             self.update()
@@ -240,8 +243,13 @@ class PadCanvas(QWidget):
         if self.depth and self._drag:
             start, (x, y) = self._drag
             delta = event.position() - start
-            self.orbit = (max(-.66, min(.8, x+delta.x()*2/self.width())),
-                          max(-.47, min(.8, y-delta.y()*2/self.height())))
+            dx = delta.x() * 2 / max(1, self.width())
+            dy = delta.y() * 2 / max(1, self.height())
+            # Invert the canvas rotation so a drag follows the screen axes.
+            if self.sideways and self.kind.startswith("joycon"):
+                dx, dy = (-dy, dx) if self.kind.endswith("-l") else (dy, -dx)
+            self.orbit = (max(-.66, min(.8, x + dx)),
+                          max(-.47, min(.8, y - dy)))
             self.update()
 
     def mouseReleaseEvent(self, event):

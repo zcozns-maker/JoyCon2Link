@@ -116,11 +116,16 @@ def ids(api):
         api.free(items)
 
 
+def _endpoint(path):
+    return ntpath.normcase(path) if sys.platform == "win32" else os.path.normcase(path)
+
+
 class SDLReader:
     def __init__(self, hub):
         self.hub = hub
         self.pads = {}
         self.ignored_instances = {}
+        self.steam_instances = {}
         self.api = None
         self.next_scan = 0.
 
@@ -142,33 +147,43 @@ class SDLReader:
         self.api.CloseGamepad(pad)
         self.hub.detach(key, "SDL disconnected")
 
+    def _steam_owned(self, ident, pad, path):
+        if not self.api.GetGamepadSteamHandle(pad):
+            return False
+        self.steam_instances[_endpoint(path)] = ident
+        return True
+
     def scan(self):
         api, cfg = self.api, self.hub.cfg
         present = set(ids(api))
-        normalize = ntpath.normcase if sys.platform == "win32" else os.path.normcase
+        # Only the instance that reported Steam ownership can confirm its
+        # release. An alias with a lower ID may report a zero handle.
+        self.steam_instances = {path: ident for path, ident in self.steam_instances.items()
+                                if ident in present}
         claimed = set()
         for i, (pad, key, vid, pid, path, name, _) in list(self.pads.items()):
             if (i not in present or key in cfg.ignored_devices or api.IsJoystickVirtual(i)
                     or not eligible(cfg, vid, pid, path, name)):
                 self.drop(i)
-            elif api.GetGamepadSteamHandle(pad):
+            elif self._steam_owned(i, pad, path):
                 # Keep aliases of this endpoint out of the same rescan.
-                claimed.add(normalize(path))
+                claimed.add(_endpoint(path))
                 self.drop(i)
         # An ignored SDL instance can have aliases with different serials.
         # Keep its path reserved only while that instance is still present.
         for ident, (key, path) in list(self.ignored_instances.items()):
             if ident in present and key in cfg.ignored_devices:
-                claimed.add(normalize(path))
+                claimed.add(_endpoint(path))
             else:
                 del self.ignored_instances[ident]
         # Preserve the existing reader when multiple backends report one endpoint.
-        claimed.update(normalize(entry[4]) for entry in self.pads.values())
+        claimed.update(_endpoint(entry[4]) for entry in self.pads.values())
         for i in sorted(present):
             if i in self.pads or api.IsJoystickVirtual(i) or len(self.pads) >= 8:
                 continue
             path = (api.GetGamepadPathForID(i) or b"").decode(errors="replace")
-            if not path or normalize(path) in claimed:
+            endpoint = _endpoint(path)
+            if not path or endpoint in claimed or self.steam_instances.get(endpoint, i) != i:
                 continue
             name = (api.GetGamepadNameForID(i) or b"Gamepad").decode(errors="replace")
             vid, pid = api.GetGamepadVendorForID(i), api.GetGamepadProductForID(i)
@@ -178,15 +193,16 @@ class SDLReader:
             if not pad:
                 continue
             # Steam already maps this input. Do not mirror it back to a virtual pad.
-            if api.GetGamepadSteamHandle(pad):
-                claimed.add(normalize(path))
+            if self._steam_owned(i, pad, path):
+                claimed.add(endpoint)
                 api.CloseGamepad(pad)
                 continue
+            self.steam_instances.pop(endpoint, None)
             uid = api.GetGamepadSerial(pad) or path.lower().encode()
             key = f"sdl:{vid:04x}:{pid:04x}:" + sha256(uid).hexdigest()[:24]
             if key in cfg.ignored_devices:
                 self.ignored_instances[i] = key, path
-                claimed.add(normalize(path))
+                claimed.add(endpoint)
                 api.CloseGamepad(pad)
                 continue
             if any(x[1] == key for x in self.pads.values()):
@@ -194,7 +210,7 @@ class SDLReader:
                 continue
             imu = all(api.SetGamepadSensorEnabled(pad, sensor, True) for sensor in (1, 2))
             self.pads[i] = pad, key, vid, pid, path, name, imu
-            claimed.add(normalize(path))
+            claimed.add(endpoint)
             remember_pad(self.hub, key, pad_label(name, vid, pid))
         self.hub.sdl_status = f"SDL3 ready • {len(self.pads)} additional pads. Raw HID and Xbox stay on their own paths."
 
@@ -210,7 +226,7 @@ class SDLReader:
             self.scan()
         for i, (pad, key, vid, pid, path, name, imu) in list(self.pads.items()):
             if (key in self.hub.cfg.ignored_devices or not api.GamepadConnected(pad)
-                    or api.GetGamepadSteamHandle(pad)):
+                    or self._steam_owned(i, pad, path)):
                 self.drop(i)
                 continue
             bits, left, right, triggers = decode(
@@ -223,7 +239,7 @@ class SDLReader:
                     sample = motion_sample(a, g)
             # Ownership can change while polling axes and sensors. Discard
             # the partial frame before it reaches any output or tap queue.
-            if not api.GamepadConnected(pad) or api.GetGamepadSteamHandle(pad):
+            if not api.GamepadConnected(pad) or self._steam_owned(i, pad, path):
                 self.drop(i)
                 continue
             self.hub.on_hid_sample(key, model=Model.PRO, kind="generic", buttons=bits,
@@ -232,7 +248,7 @@ class SDLReader:
                 motion_available=sample is not None)
             feedback = self.hub.drain_feedback(key)
             for kind, value in feedback:
-                if api.GetGamepadSteamHandle(pad):
+                if self._steam_owned(i, pad, path):
                     self.drop(i)
                     break
                 if kind == "rumble" and isinstance(value, int):
@@ -246,6 +262,7 @@ class SDLReader:
             for i in list(self.pads):
                 self.drop(i)
             self.ignored_instances.clear()
+            self.steam_instances.clear()
             self.api.QuitSubSystem(FLAGS)
             self.api = None
 
