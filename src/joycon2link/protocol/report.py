@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import IntFlag
+from functools import lru_cache
 
 from joycon2link.protocol.mouse import MouseSample, parse_mouse
 
@@ -54,6 +55,32 @@ class Button(IntFlag):
     ZL = 0x00800000
     GR = 0x01000000
     GL = 0x02000000
+
+    @classmethod
+    def _missing_(cls, value):
+        # IntFlag normally interns every combination forever. Keep arbitrary
+        # report masks out of that permanent table on long-running readers.
+        if isinstance(value, int) and -0x04000000 <= value <= 0x03FFFFFF:
+            return _button_combination(value & 0x03FFFFFF)
+        return super()._missing_(value)
+
+
+_SINGLE_BUTTONS = {int(flag): flag for flag in Button}
+_KNOWN_BUTTONS = sum(_SINGLE_BUTTONS)
+
+
+@lru_cache(maxsize=2048)
+def _button_combination(value: int) -> Button:
+    if value in _SINGLE_BUTTONS:
+        return _SINGLE_BUTTONS[value]
+    member = int.__new__(Button, value)
+    member._value_ = value
+    names = [flag.name for bit, flag in _SINGLE_BUTTONS.items() if value & bit and flag.name]
+    unknown = value & ~_KNOWN_BUTTONS
+    if names and unknown:
+        names.append(str(unknown))
+    object.__setattr__(member, "_name_", "|".join(names) if names else None)
+    return member
 
 
 @dataclass(frozen=True)

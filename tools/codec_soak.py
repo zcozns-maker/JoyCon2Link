@@ -20,6 +20,7 @@ def exercise(library, seconds, seed):
     stop = start + seconds
     checkpoint = start
     frames = 0
+    baseline = len(report.Button._value2member_map_)
     original = report._NATIVE_DECODE, rumble._NATIVE
     try:
         while time.monotonic() < stop:
@@ -44,8 +45,11 @@ def exercise(library, seconds, seed):
                 raise RuntimeError(f"Rumble mismatch at frame {frames}")
             frames += 1
             if tick >= checkpoint:
+                if len(report.Button._value2member_map_) != baseline:
+                    raise RuntimeError("Permanent button table grew")
                 print(json.dumps(dict(seed=seed, elapsed=int(tick-start), frames=frames,
-                                      inputs=frames*4, status="running")), flush=True)
+                                      inputs=frames*4, cache=report._button_combination.cache_info().currsize,
+                                      status="running")), flush=True)
                 checkpoint = tick + 60
             # Avoid trying to catch up after suspend or a busy interval.
             time.sleep(max(0, min(stop, tick+.0075)-time.monotonic()))
