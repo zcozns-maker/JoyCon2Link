@@ -25,6 +25,12 @@ struct Mouse {
 };
 struct Motion { std::array<int,3> accel, gyro; };
 struct Power { int millivolts, charging; };
+// Host-mapped input remains separate from native 12-bit stick readings.
+struct MappedAxes {
+    using Pair = std::array<float,2>;
+    std::optional<Pair> left, right;
+    std::optional<float> zl, zr;
+};
 struct Report {
     std::uint32_t counter{}, buttons{};
     std::optional<Stick> left, right;
@@ -32,6 +38,7 @@ struct Report {
     std::optional<Motion> motion;
     std::optional<Power> power;
     std::optional<int> temperature;
+    std::optional<MappedAxes> mapped;
     bool pressed(Button b) const noexcept {
         return (buttons & static_cast<std::uint32_t>(b)) != 0;
     }
@@ -118,19 +125,31 @@ public:
 // Call expire from the host's polling loop even when no new packets arrive.
 class InputState {
     using Clock = std::chrono::steady_clock;
-    Clock::time_point last{};
+    Clock::time_point last = Clock::time_point::min();
     std::optional<Report> current;
 public:
-    void update(const Report& report, Clock::time_point now) noexcept {
+    // Compare host timestamps, never wrapping device counters. Equal times
+    // are valid when the host drains several packets in one poll.
+    bool can_update(Clock::time_point now) const noexcept { return now >= last; }
+    bool try_update(const Report& report, Clock::time_point now) noexcept {
+        if (!can_update(now)) return false;
         current = report;
         last = now;
+        return true;
+    }
+    void update(const Report& report, Clock::time_point now) noexcept {
+        try_update(report, now);
     }
     const std::optional<Report>& sample() const noexcept { return current; }
-    void disconnect() noexcept { current.reset(); }
+    void disconnect() noexcept {
+        current.reset();
+        last = Clock::time_point::min();
+    }
     bool expire(Clock::time_point now,
                 std::chrono::milliseconds timeout = std::chrono::milliseconds(250)) noexcept {
-        if (!current || now-last < timeout) return false;
-        disconnect();
+        if (!current || now < last || now-last < timeout) return false;
+        current.reset();
+        last = now; // A queued packet from before expiry cannot restore input.
         return true;
     }
 };
